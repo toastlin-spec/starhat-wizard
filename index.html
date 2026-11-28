@@ -861,6 +861,7 @@ const defSave = () => ({
   cleared: 0, stars: {}, gold: 0, muted: false, musicOff: false,
   upgrades: { wall: 0, crystal: 0, spring: 0, owl: 0, thorns: 0, staff: 0 },
   ranks: {}, loadout: [], seen: {}, hardStars: {}, hardRewards: {},
+  speed: 1, endlessBest: 0, items: {}, itemOn: {}, skin: 'default', skins: {},
 });
 let save = defSave();
 // 把讀到的存檔（本機或雲端）套用成目前進度；t 是最後存檔時間，用來判斷哪份比較新
@@ -870,6 +871,7 @@ function applySave(s) {
   save.upgrades = Object.assign(defSave().upgrades, s.upgrades || {});
   save.stars = Object.assign({}, s.stars); save.ranks = Object.assign({}, s.ranks); save.seen = Object.assign({}, s.seen);
   save.hardStars = Object.assign({}, s.hardStars); save.hardRewards = Object.assign({}, s.hardRewards);
+  save.items = Object.assign({}, s.items); save.itemOn = Object.assign({}, s.itemOn); save.skins = Object.assign({}, s.skins);
   // 別台裝置的版本關卡比較多（例如 100 關）：過關數調成本版最多關，超出的關卡星星不算
   if (save.cleared > MAX_STAGE) save.cleared = MAX_STAGE;
   for (const k of Object.keys(save.stars)) if (+k > MAX_STAGE) delete save.stars[k];
@@ -2107,7 +2109,7 @@ const MASTER_PAL = { boot: '#5a3a2a', robe: '#2f4fa8', trim: '#ffd84d', hair: '#
 const SHADOW_PAL = { boot: '#1a1228', robe: '#2b1f48', trim: '#8a5ae0', hair: '#14102a', skin: '#4a3a6a', eye: '#ff4a6a', blush: 'rgba(160,60,200,.5)', hat: '#1e1438', brim: '#14102a', staff: '#3a2a5a', orb: '#8a3cff' };
 let heroPalKey = null, heroPalCache = null;
 function heroPal() {
-  const rw = save.hardRewards || {}, key = (rw[200] ? 'r' : '') + (rw[300] ? 'g' : '');
+  const rw = save.hardRewards || {}, sk = SKINS.find(k => k.id === save.skin && skinOwned(k.id)) || SKINS[0], key = (rw[200] ? 'r' : '') + sk.id;
   if (key === heroPalKey) return heroPalCache;
   heroPalKey = key; heroPalCache = Object.assign({}, WIZ_PAL);
   if (rw[200]) {
@@ -2115,7 +2117,7 @@ function heroPal() {
     ['#ff6a6a', '#ffb03d', '#ffe46b', '#7be38a', '#62a8ff', '#c9a0ff'].forEach((c, i) => g.addColorStop(i / 5, c));
     heroPalCache.orb = g;
   }
-  if (rw[300]) Object.assign(heroPalCache, { hat: '#ffd84d', brim: '#e8b020', trim: '#ff8fc8' });
+  heroPalCache.hat = sk.hat; heroPalCache.brim = sk.brim; if (sk.trim) heroPalCache.trim = sk.trim;
   return heroPalCache;
 }
 function drawWizard(x, y, s, t, cast, glowColor, pal = heroPal()) {
@@ -3160,7 +3162,7 @@ let T = 0;
 let buttons = [];
 let resetArmed = 0, respecArmed = 0;
 let afterTap = null;   // 等這次點擊完成後才執行的動作
-let bookSel = 'fire', bookPage = 0, selPage = -1;
+let bookSel = 'fire', bookPage = 0, selPage = -1, shopTab = 0;
 let toast = null;      // { s, t }
 let transT = 0;        // 換畫面淡入
 let story = null;      // { id, sc, i, shown, onDone }
@@ -3205,6 +3207,28 @@ const HARD_REWARDS = [
   { need: 200, name: '彩虹法杖（法杖寶珠變成彩虹色）' },
   { need: 300, name: '傳說金色星帽＋稱號「傳說星帽大法師」' },
 ];
+// 城堡工坊的造型（星帽顏色）
+const SKINS = [
+  { id: 'default', name: '經典紫',   hat: '#7a4fe0', brim: '#6a3fd0', price: 0 },
+  { id: 'pink',    name: '草莓粉',   hat: '#ff8fb8', brim: '#e86a9a', price: 4000 },
+  { id: 'mint',    name: '薄荷綠',   hat: '#5ac8a0', brim: '#3fae86', price: 4000 },
+  { id: 'sky',     name: '天空藍',   hat: '#62a8ff', brim: '#3f86e0', price: 6000 },
+  { id: 'fire',    name: '火焰紅',   hat: '#e8484f', brim: '#c0303a', price: 6000 },
+  { id: 'night',   name: '星夜黑',   hat: '#2a2450', brim: '#1a1638', trim: '#7af0ff', price: 10000 },
+  { id: 'gold',    name: '傳說金',   hat: '#ffd84d', brim: '#e8b020', trim: '#ff8fc8', reward: 300 },
+];
+const skinOwned = id => id === 'default' || !!(save.skins && save.skins[id]) || (id === 'gold' && save.hardRewards && save.hardRewards[300]);
+// 城堡工坊的補給品：開關打開時，每次開始一關自動用掉 1 個
+const ITEMS = [
+  { id: 'shield', name: '守護卷軸', price: 300,  desc: '開場時城牆自帶 40% 耐久的護盾（30 秒）' },
+  { id: 'potion', name: '魔力藥水', price: 400,  desc: '魔力快用完時自動喝下，魔力一次回滿' },
+  { id: 'lucky',  name: '幸運金幣', price: 1500, desc: '這一關打倒敵人得到的金幣 ×2' },
+];
+// 無盡模式
+const ENDLESS_UNLOCK = 80;
+const ENDLESS_POOL = ['bandit', 'archer', 'shield', 'bomber', 'wolf', 'bat', 'shaman', 'ram', 'slime', 'assassin', 'harpy', 'balloon', 'imp', 'golem',
+  'ghost', 'knight', 'witch', 'sprout', 'firefly', 'flower', 'treant', 'crab', 'jelly', 'shark', 'conch',
+  'gearspider', 'windup', 'cannonbot', 'clockmage', 'sheep', 'mknight', 'moth', 'giantz'];
 const hardStarTotal = () => Object.values(save.hardStars || {}).reduce((a, b) => a + b, 0);
 function claimHardRewards() {
   const got = [], total = hardStarTotal();
@@ -3212,27 +3236,52 @@ function claimHardRewards() {
     if (save.hardRewards[r.need] || total < r.need) continue;
     save.hardRewards[r.need] = true;
     if (r.gold) save.gold += r.gold;
+    if (r.need === 300) { save.skins.gold = true; save.skin = 'gold'; }
     got.push(r);
   }
   return got;
 }
+// 等級 lv 時的魔法威力倍率（用來把前面的關卡拉到主角目前等級的難度）
+const HARD_FLOOR = 80, HARD_BUDGET = 32000;
+// 破關模式每一關的血量微調（用 Lv.100 滿等自動玩家逐關校準）
+// 沒列出的關卡是 1（至少保留破關模式的 +20～30%）
+const HARD_HP = {
+  1: 1.9, 2: 2.2, 3: 1.85, 4: 1.8, 5: 2, 6: 1.15, 7: 1.1, 8: 1.75, 10: 5.95, 11: 2.2, 12: 1.6, 14: 1.25, 15: 1.15, 16: 1.55,
+  18: 1.5, 19: 1.45, 20: 4, 22: 1.5, 24: 1.3, 26: 2.3, 27: 1.1, 28: 1.25, 29: 1.1, 30: 2.2, 31: 1.55, 33: 1.05, 40: 2.4, 42: 1.1,
+  46: 1.35, 47: 1.35, 48: 1.35, 49: 1.25, 50: 1.7, 53: 1.3, 56: 1.05, 57: 1.25, 58: 1.05, 59: 1.1, 60: 1.6, 61: 1.05, 63: 1.2,
+  64: 1.25, 65: 1.35, 66: 1.05, 70: 1.05, 71: 1.1, 72: 1.05, 80: 1.2, 82: 1.1, 92: 1.05 };
+// 一關所有小兵的基本血量總和（硬殼、再生的敵人算重一點）
+function levelBudget(n) {
+  let s = 0;
+  for (const [, ty, c] of LEVELS[n - 1].groups) { const d = ENEMY[ty]; if (!d.boss) s += d.hp * c * (d.armor ? 1.6 : 1) * (d.regen ? 1.3 : 1); }
+  return s * (LEVEL_HP[n] || 1);
+}
+const powerAt = lv => 1 + BAL.powerPerLv * (lv - 1);
 function hardMulOf(n) { return hardMode() ? 1.2 + 0.1 * (n - 1) / (MAX_STAGE - 1) : 1; }
-function startLevel(n) {
-  const L = LEVELS[n - 1], lv = heroLv(), u = save.upgrades;
-  const queue = [], hm = hardMulOf(n);
-  for (const [t0, type, cnt, iv] of L.groups) for (let i = 0; i < cnt; i++) queue.push({ t: t0 + i * iv, type });
+function startLevel(n, endless) {
+  const lv = heroLv(), u = save.upgrades;
+  const L = endless ? { name: '無盡模式', hint: '敵人一波比一波強，撐得越久越好！每 5 波出現 BOSS', groups: [] } : LEVELS[n - 1];
+  if (endless) n = lv;
+  const queue = endless ? endlessQueue(1, 0) : [], hm = endless ? 1 : hardMulOf(n);
+  // 破關模式：前面的關卡敵人至少有第 HARD_FLOOR 關的強度、數量變多（最多 1.5 倍），
+  // 敵人總血量太少的關卡再把血量補到接近第八章的水準，免得 Lv.100 的主角一下就清完
+  const E = hm > 1 ? Math.max(n, HARD_FLOOR) : n, more = hm > 1 ? 1 + Math.max(0, HARD_FLOOR - n) / (HARD_FLOOR * 2) : 1;
+  const fill = hm > 1 && !L.boss ? Math.pow(Math.max(1, HARD_BUDGET / (levelBudget(n) * more)), 0.85) : 1;
+  for (const [t0, type, cnt, iv] of L.groups) { const c = Math.round(cnt * more); for (let i = 0; i < c; i++) queue.push({ t: t0 + i * iv * cnt / c, type }); }
   if (hm > 1 && !L.boss) queue.push({ t: 20, type: 'boss' + (chapterOf(n) + 1) });
   queue.sort((a, b) => a.t - b.t);
   normalizeLoadout(false);
   const mpMax = BAL.mpBase + BAL.mpPerLv * (lv - 1) + BAL.crystalMp * u.crystal;
   const castleMax = Math.round(BAL.castle * (1 + BAL.wallPct * u.wall));
   G = {
-    stage: n, L, ch: chapterOf(n), t: 0, queue, total: queue.length,
+    stage: endless ? 0 : n, L, ch: endless ? 0 : chapterOf(n), t: 0, queue, total: queue.length,
+    endless: !!endless, wave: 1, miniBoss: hm > 1 && !L.boss, hardHp: hm > 1 ? HARD_HP[n] || 1 : 1, scaleLv: hm > 1 || endless ? lv : 0, potion: false,
     enemies: [], projs: [], shots: [], spikes: [], meteors: [], zones: [], feathers: [], fx: [], texts: [],
     castleMax, castleHp: castleMax, barrier: 0, barrierT: 0,
     mpMax, mp: mpMax, mpRegen: BAL.regenBase + BAL.regenPerLv * (lv - 1) + BAL.springRegen * u.spring,
     power: (1 + BAL.powerPerLv * (lv - 1)) * (1 + BAL.staffPct * (u.staff || 0)),
-    hpMul: (1 + BAL.hpPerStage * (n - 1)) * (LEVEL_HP[n] || 1) * hm, dmgMul: (1 + BAL.dmgPerStage * (n - 1)) * hm, hardMul: hm, goldMul: BAL.goldScale * (1 + BAL.goldPerStage * (n - 1)) * (hm > 1 ? HARD_GOLD : 1),
+    hpMul: (1 + BAL.hpPerStage * (E - 1)) * (endless ? 1.2 : LEVEL_HP[n] || 1) * hm * fill * (hm > 1 ? HARD_HP[n] || 1 : 1), dmgMul: (1 + BAL.dmgPerStage * (E - 1)) * Math.sqrt(hm * fill), hardMul: hm,
+    goldMul: BAL.goldScale * (1 + BAL.goldPerStage * (E - 1)) * (hm > 1 ? HARD_GOLD : 1),
     loadout: [...save.loadout], sel: save.loadout.find(id => SPELL[id].type === 'target') || 'fire',
     cds: {}, ultUsed: false,
     owlLv: u.owl, owlT: 1, owlAnim: 0, thorns: BAL.thornsDmg * u.thorns,
@@ -3247,13 +3296,62 @@ function startLevel(n) {
     ult2Used: false, tents: [], mecha: null, angel: null, rivers: [], hourglass: 0, hourMax: 8, gearT: 0, cdSlow: 0, sleepCd: 0,
   };
   for (const s of SPELLS) G.cds[s.id] = 0;
+  if (endless) { G.baseHp = G.hpMul; G.baseDmg = G.dmgMul; }
+  useItems();
   P.down = false;
   goState('play');
+}
+function toggleSpeed() { save.speed = save.speed === 2 ? 1 : 2; writeSave(); }
+function restartLevel() { if (G && G.endless) startLevel(0, true); else startLevel(G.stage); }
+// BOSS 在破關模式、無盡模式中依主角等級和它原本所在關卡的落差變強
+const bossGap = d => G.scaleLv ? Math.pow(powerAt(G.scaleLv) / powerAt(Math.min(G.scaleLv, d.boss * 10)), 0.8) * (d.boss >= 9 && !G.endless ? 0.85 : 1) : 1;
+// 補給品：開始一關時自動使用
+function useItems() {
+  const used = [];
+  for (const it of ITEMS) {
+    if (!save.itemOn[it.id] || !(save.items[it.id] > 0)) continue;
+    save.items[it.id]--; used.push(it.name);
+    if (it.id === 'shield') { G.barrier = Math.round(G.castleMax * 0.4); G.barrierT = 30; }
+    else if (it.id === 'potion') G.potion = true;
+    else if (it.id === 'lucky') G.goldMul *= 2;
+  }
+  if (used.length) { writeSave(); G.texts.push({ s: '使用補給：' + used.join('、'), x: 640, y: 440, color: '#7be35a', size: 24, life: 4, max: 4 }); }
+}
+// 無盡模式：產生第 w 波的敵人（t0 是目前的時間）
+function endlessQueue(w, t0) {
+  const q = [], pool = [...ENDLESS_POOL], types = [];
+  const nt = Math.min(6, 3 + Math.floor(w / 4));
+  while (types.length < nt) types.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  let t = t0 + 2;
+  for (const type of types) {
+    const d = ENEMY[type], big = d.heavy || d.hp >= 500;
+    const cnt = big ? 1 + Math.floor(w / 6) : 6 + w, iv = big ? 2.5 : Math.max(0.2, 0.9 - w * 0.03);
+    for (let i = 0; i < cnt; i++) q.push({ t: t + i * iv, type });
+    t += 4 + Math.random() * 3;
+  }
+  if (w % 5 === 0) q.push({ t: t0 + 4, type: 'boss' + ((w / 5 - 1) % 10 + 1) });
+  return q.sort((a, b) => a.t - b.t);
+}
+function nextWave() {
+  G.wave++;
+  const w = G.wave, k = 1 + 0.12 * (w - 1);
+  G.hardMul = k; G.hpMul = G.baseHp * k; G.dmgMul = G.baseDmg * (1 + 0.05 * (w - 1));
+  G.queue = endlessQueue(w, G.t); G.total = G.queue.length;
+  G.ch = Math.floor((w - 1) / 3) % PLAY_CHAPTERS;
+  const heal = Math.round(G.castleMax * 0.1);
+  G.castleHp = Math.min(G.castleMax, G.castleHp + heal);
+  if (w % 5 === 1) { G.ultUsed = false; G.ult2Used = false; addText('終極魔法恢復了！', 640, 470, '#ffe46b', 26); }
+  const bonus = 30 + 15 * (w - 1);
+  G.gold += bonus; G.goldBump = 0.25;
+  addText(`第 ${w - 1} 波完成！金幣 +${bonus}`, 640, 420, '#ffd84d', 30);
+  G.introT = 2.4;
+  SFX.levelup();
 }
 
 function spawn(type, fromQueue, x) {
   const d = ENEMY[type];
-  const hp = Math.round(d.boss ? d.hp * G.hardMul : d.hp * G.hpMul);
+  // 破關模式一般關卡多出來的 BOSS 是小頭目（血量 60%，第八～十章的 BOSS 本身很硬，只用 30%）
+  const hp = Math.round(d.boss ? d.hp * G.hardMul * bossGap(d) * (G.miniBoss ? (d.boss >= 8 ? 0.3 : 0.6) : 1) * (G.hardHp || 1) : d.hp * G.hpMul);
   let y;
   if (d.boss === 2) y = 250; else if (d.boss === 3) y = 330; else if (d.boss === 4) y = 240; else if (d.boss === 5) y = 320; else if (d.boss === 6) y = 350;
   else if (d.boss === 7) y = GROUND + 6; else if (d.boss === 8 || d.boss === 9) y = GROUND + 4; else if (d.boss === 10) y = 330;
@@ -3962,6 +4060,7 @@ function update(dt) {
   if (G.hourglass > 0) G.hourglass -= dt;
   G.sleepCd -= dt;
   G.mp = Math.min(G.mpMax, G.mp + G.mpRegen * (surge ? 1.5 : 1) * dt);
+  if (G.potion && G.mp < 20) { G.potion = false; G.mp = G.mpMax; addText('魔力藥水！魔力回滿', WIZ.x + 120, WIZ.y - 200, '#7ad7ff', 28); SFX.surge(); }
   const cdk = (surge ? 2 : 1) * (G.gearT > 0 ? 2 : 1) * (G.cdSlow > 0 ? 0.5 : 1);
   for (const k in G.cds) if (G.cds[k] > 0) G.cds[k] = Math.max(0, G.cds[k] - dt * cdk);
   G.castAnim = Math.max(0, G.castAnim - dt);
@@ -3980,7 +4079,7 @@ function update(dt) {
 
   G.enemies = G.enemies.filter(e => !e.dead);
   if (G.castleHp <= 0) finish(false);
-  else if (!G.queue.length && !G.enemies.length && !G.regrow.length) finish(true);
+  else if (!G.queue.length && !G.enemies.length && !G.regrow.length) { if (G.endless) nextWave(); else finish(true); }
 }
 
 function updateEnemies(dt) {
@@ -4421,7 +4520,7 @@ function shoot(e, kind) {
   const d = ENEMY[e.type];
   const sx = e.x - (d.boss ? 70 : 22), sy = e.y - (d.boss === 1 ? 120 : d.boss ? 70 : 30);
   const tx = WALL_X - 10 - Math.random() * 50, ty = 420 + Math.random() * 140;
-  const dmg = d.boss ? d.dmg * G.hardMul : d.dmg * G.dmgMul;
+  const dmg = d.boss ? d.dmg * Math.sqrt(G.hardMul) * (1 + (bossGap(d) - 1) * 0.5) : d.dmg * G.dmgMul;
   // 樹根：沿著地面竄向城牆
   if (kind === 'root') { const x0 = e.x - 60, t = 1.8; G.shots.push({ kind, x: x0, y: 600, vx: (WALL_X - x0) / t, vy: 0, g: 0, dmg }); return; }
   if (kind === 'orb' || kind === 'drain' || kind === 'water' || kind === 'ink' || kind === 'gear') {
@@ -4878,6 +4977,14 @@ function updateFx(dt) {
 
 function finish(win) {
   G.over = win ? 'win' : 'lose'; G.overT = 0; P.down = false;
+  if (G.endless) {
+    const done = G.wave - 1, best = save.endlessBest || 0;
+    G.result = { gold: G.gold, bonus: 0, wave: G.wave, done, newBest: done > best, best: Math.max(best, done) };
+    save.endlessBest = Math.max(best, done);
+    save.gold += G.gold;
+    writeSave(); SFX.lose();
+    return;
+  }
   const res = { gold: G.gold, bonus: 0, levelUp: null, learned: [], equipped: [], newSlot: false, spGain: 0 };
   if (win) {
     const ratio = G.castleHp / G.castleMax;
@@ -5320,7 +5427,7 @@ function hudLayout() {
 }
 function inHud(x, y) {
   const { right } = hudLayout();
-  return (x < right && y > 622) || (y < 76 && (x < 350 || (x > 436 && x < 844) || x > 1060));
+  return (x < right && y > 622) || (y < 76 && (x < 350 || (x > 436 && x < 844) || x > 1060)) || (x > 1206 && y < 128);
 }
 function drawHUD() {
   const L = G.L;
@@ -5336,7 +5443,7 @@ function drawHUD() {
   txt(`城堡 ${Math.ceil(G.castleHp)} / ${G.castleMax}` + (G.barrier > 0 ? `  +${Math.ceil(G.barrier)}` : ''), 201, 43, 17, '#fff', 'center', 4);
   // 關卡進度
   rrect(440, 14, 400, 58, 29); fillStroke('rgba(255,246,232,.94)', 4);
-  txt(`第 ${G.stage} 關　${L.name}`, 640, 34, 21, OUT);
+  txt(G.endless ? `無盡模式　第 ${G.wave} 波　（最高 ${save.endlessBest || 0} 波）` : `第 ${G.stage} 關　${L.name}`, 640, 34, 21, OUT);
   const left = G.queue.length + G.enemies.filter(e => e.q).length;
   const done = Math.max(0, Math.min(1, 1 - left / G.total));
   rrect(476, 51, 328, 10, 5); ctx.fillStyle = '#d8cde3'; ctx.fill();
@@ -5347,6 +5454,8 @@ function drawHUD() {
   txt(String(G.gold), 1114, 42, 24, OUT, 'left');
   iconButton(1236, 41, 28, (x, y) => { ctx.fillStyle = OUT; rrect(x - 10, y - 11, 7, 22, 2); ctx.fill(); rrect(x + 3, y - 11, 7, 22, 2); ctx.fill(); },
     () => { if (!G.over) G.paused = !G.paused; });
+  // 2 倍速
+  iconButton(1236, 100, 24, (x, y) => txt(save.speed === 2 ? '×2' : '×1', x, y + 1, 18, save.speed === 2 ? '#e8484f' : OUT), toggleSpeed);
   // BOSS 血條
   if (G.boss && !G.boss.dead) {
     const b = G.boss, br = Math.max(0, b.hp / b.max);
@@ -5413,9 +5522,10 @@ function drawHUD() {
     const p = 2.4 - G.introT;
     ctx.globalAlpha = Math.max(0, Math.min(1, G.introT / 0.5, p / 0.25));
     const x = 640 + Math.max(0, 0.25 - p) * 1600;
-    txt(`第 ${G.stage} 關`, x, 285, 66, '#ffe46b', 'center', 12);
+    txt(G.endless ? `第 ${G.wave} 波` : `第 ${G.stage} 關`, x, 285, 66, '#ffe46b', 'center', 12);
     txt(G.L.name, x, 350, 34, '#ffffff', 'center', 8);
-    if (G.hardMul > 1) txt(`破關模式：敵人變強 ${Math.round((G.hardMul - 1) * 100)}%，每關都有 BOSS！金幣 ×1.5`, x, 400, 24, '#ff8a9a', 'center', 6);
+    if (G.endless) { if (G.wave % 5 === 0) txt('BOSS 波！', x, 400, 28, '#ff8a9a', 'center', 6); }
+    else if (G.hardMul > 1) txt('破關模式：敵人配合 Lv.' + G.scaleLv + ' 變強，每關都有 BOSS！金幣 ×1.5', x, 400, 24, '#ff8a9a', 'center', 6);
     ctx.globalAlpha = 1;
   }
   if (G.bossIntro > 0) {
@@ -5484,7 +5594,7 @@ function drawPause() {
   rrect(440, 140, 400, 460, 30); fillStroke('#fff6e8', 5);
   txt('暫停中', 640, 196, 44, '#7a4fe0');
   button(490, 236, 300, 70, '繼續', () => { G.paused = false; }, { color: '#7be35a' });
-  button(490, 326, 300, 70, '重新開始', () => startLevel(G.stage));
+  button(490, 326, 300, 70, '重新開始', restartLevel);
   button(490, 416, 300, 70, '選擇關卡', () => { goState('select'); }, { color: '#a98bff' });
   musicButton(600, 540);
   soundButton(680, 540);
@@ -5545,6 +5655,19 @@ function drawResult() {
   ctx.save(); ctx.globalAlpha = a;
   const win = G.over === 'win', final = win && G.stage === MAX_STAGE;
   rrect(330, 70, 620, 580, 32); fillStroke('#fff6e8', 5);
+  if (G.endless) {
+    txt('無盡模式結束', 640, 130, 52, '#7a4fe0', 'center', 10);
+    txt(`撐到第 ${R.wave} 波（完成 ${R.done} 波）`, 640, 220, 32, OUT);
+    if (R.newBest) txt('新紀錄！', 640, 268, 30, '#e8484f', 'center', 6);
+    txt(`最高紀錄：${R.best} 波`, 640, 316, 24, '#7a6a8a');
+    drawWizard(640, 470, 1.1, T, 0, '#ffd84d');
+    drawCoin(560, 512, 13); txt(`獲得 ${R.gold} 金幣`, 580, 513, 22, '#c98a00', 'left');
+    button(360, 560, 170, 64, '城堡工坊', () => { goState('shop'); }, { size: 22, color: '#ff8a3d' });
+    button(555, 560, 170, 64, '選擇關卡', () => { goState('select'); }, { size: 22, color: '#a98bff' });
+    button(750, 560, 170, 64, '再挑戰', restartLevel, { size: 22, color: '#7be35a' });
+    ctx.restore();
+    return;
+  }
   txt(final ? '恭喜通關！' : win ? '守城成功！' : '城堡被攻破了…', 640, 130, 52, win ? '#ffd84d' : '#ff8a8a', 'center', 10);
   if (win) {
     [[560, 222, 34], [640, 206, 44], [720, 222, 34]].forEach(([x, y, r], i) => {
@@ -5571,11 +5694,11 @@ function drawResult() {
     }
     if (final) txt(G.hardMul > 1 ? '破關模式第 100 關也過了！你是最強的星帽大法師！' : '維維成為真正的星帽大法師！破關模式已開啟，每關都更強了！', 640, 548, 22, '#7a4fe0');
     if (G.stage < MAX_STAGE) {
-      button(368, 572, 170, 60, '再玩一次', () => startLevel(G.stage), { size: 22 });
+      button(368, 572, 170, 60, '再玩一次', restartLevel, { size: 22 });
       button(555, 572, 170, 60, '選擇關卡', () => { goState('select'); }, { size: 22, color: '#a98bff' });
       button(742, 572, 170, 60, '下一關', () => enterLevel(G.stage + 1), { size: 24, color: '#7be35a' });
     } else {
-      button(400, 572, 220, 60, '再玩一次', () => startLevel(G.stage), { size: 22 });
+      button(400, 572, 220, 60, '再玩一次', restartLevel, { size: 22 });
       button(660, 572, 220, 60, '選擇關卡', () => { goState('select'); }, { size: 22, color: '#a98bff' });
     }
   } else {
@@ -5584,7 +5707,7 @@ function drawResult() {
     drawCoin(560, 466, 13); txt(`仍獲得 ${R.gold} 金幣`, 580, 467, 22, '#c98a00', 'left');
     button(360, 560, 170, 64, '城堡工坊', () => { goState('shop'); }, { size: 22, color: '#ff8a3d' });
     button(555, 560, 170, 64, '選擇關卡', () => { goState('select'); }, { size: 22, color: '#a98bff' });
-    button(750, 560, 170, 64, '再試一次', () => startLevel(G.stage), { size: 22, color: '#7be35a' });
+    button(750, 560, 170, 64, '再試一次', restartLevel, { size: 22, color: '#7be35a' });
   }
   ctx.restore();
 }
@@ -5737,8 +5860,10 @@ function renderSelect() {
   [['第 1～50 關', 0], ['第 51～100 關', 1]].forEach(([s, p], i) => {
     button(452 + i * 196, 540, 180, 46, s, () => { selPage = p; }, { size: 19, color: selPage === p ? '#7a4fe0' : '#c9bfd3' });
   });
-  txt(Cloud.ref ? '進度會自動存到雲端，電腦和手機可以接著玩' : '三星過關可多得 1 個技能點', 76, 650, 20, '#7a6a8a', 'left');
+  txt(Cloud.ref ? '進度會自動存到雲端，電腦和手機可以接著玩' : '三星過關可多得 1 個技能點', 76, 650, Cloud.ref ? 15 : 18, '#7a6a8a', 'left');
   if (resetArmed > 0) resetArmed -= 1 / 60;
+  if (save.cleared >= ENDLESS_UNLOCK) button(470, 624, 186, 52, `無盡模式（${save.endlessBest || 0} 波）`, () => startLevel(0, true), { size: 18, color: '#e8484f' });
+  else button(470, 624, 186, 52, `第 ${ENDLESS_UNLOCK} 關後開放`, () => {}, { size: 17, disabled: true });
   button(672, 624, 170, 52, '存檔／讀取', () => { pendingImport = null; goState('saves'); }, { size: 20, color: '#7be35a' });
   button(856, 624, 170, 52, resetArmed > 0 ? '再點一次確認' : '重置進度', () => {
     if (resetArmed > 0) { const m = save.muted; save = defSave(); save.muted = m; normalizeLoadout(true); writeSave(); resetArmed = 0; }
@@ -5857,6 +5982,9 @@ function renderShop() {
   rrect(290, 52, 200, 42, 21); fillStroke('#fff3c0', 3);
   drawCoin(316, 73, 13); txt(String(save.gold), 338, 74, 22, OUT, 'left');
   button(1010, 46, 180, 50, '返回', () => { goState('select'); }, { size: 24, color: '#ff8fb8' });
+  ['強化', '補給品', '造型'].forEach((nm, i) => button(520 + i * 158, 46, 146, 50, nm, () => { shopTab = i; }, { size: 22, color: shopTab === i ? '#7a4fe0' : '#c9bfd3' }));
+  if (shopTab === 1) { renderItems(); drawToast(); return; }
+  if (shopTab === 2) { renderSkins(); drawToast(); return; }
   UPGRADES.forEach((u, i) => {
     const y = 108 + i * 92, lv = save.upgrades[u.id] || 0, locked = u.after && save.cleared < u.after;
     rrect(80, y, 1120, 84, 20); fillStroke(locked ? '#efe9f4' : '#ffffff', 3);
@@ -5880,6 +6008,45 @@ function renderShop() {
     } else button(1000, y + 14, 180, 56, '已滿級', () => {}, { size: 22, disabled: true });
   });
   drawToast();
+}
+
+// 城堡工坊：補給品
+function drawItemIcon(id, x, y) {
+  ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
+  if (id === 'shield') drawSpellIcon('barrier', 0, 0, 1.3);
+  else if (id === 'potion') {
+    rrect(-6, -26, 12, 10, 3); fillStroke('#c9a06a', 3);
+    ctx.beginPath(); ctx.moveTo(-6, -16); ctx.lineTo(-6, -8); ctx.quadraticCurveTo(-22, 0, -18, 14); ctx.quadraticCurveTo(-14, 24, 0, 24); ctx.quadraticCurveTo(14, 24, 18, 14); ctx.quadraticCurveTo(22, 0, 6, -8); ctx.lineTo(6, -16); ctx.closePath();
+    fillStroke('#7ad7ff', 3);
+    ctx.fillStyle = 'rgba(255,255,255,.7)'; ell(-8, 6, 3, 6); ctx.fill();
+  } else { drawCoin(0, 0, 20); drawStar(14, -14, 8, '#7be35a', OUT, 2); }
+  ctx.restore();
+}
+function renderItems() {
+  ITEMS.forEach((it, i) => {
+    const y = 120 + i * 120, n = save.items[it.id] || 0, on = !!save.itemOn[it.id];
+    rrect(80, y, 1120, 104, 20); fillStroke('#ffffff', 3);
+    drawItemIcon(it.id, 140, y + 52);
+    txt(it.name, 190, y + 34, 26, OUT, 'left');
+    txt(it.desc, 190, y + 72, 19, '#7a6a8a', 'left');
+    txt(`持有 ${n}`, 690, y + 52, 24, n ? OUT : '#9a8fae');
+    button(780, y + 24, 190, 56, on ? '使用中' : '不使用', () => { save.itemOn[it.id] = !on; writeSave(); }, { size: 22, color: on ? '#7be35a' : '#b9aec8' });
+    button(990, y + 24, 190, 56, `${it.price} 金幣`, () => { save.gold -= it.price; save.items[it.id] = n + 1; writeSave(); SFX.buy(); }, { size: 22, color: '#ffb84d', disabled: save.gold < it.price });
+  });
+  txt('「使用中」的補給品，每次開始一關（含無盡模式）會自動用掉 1 個。', 640, 500, 20, '#7a6a8a');
+}
+// 城堡工坊：星帽造型
+function renderSkins() {
+  SKINS.forEach((sk, i) => {
+    const x = 90 + (i % 4) * 280, y = 112 + Math.floor(i / 4) * 236, own = skinOwned(sk.id), cur = save.skin === sk.id || (!skinOwned(save.skin) && sk.id === 'default');
+    rrect(x, y, 260, 222, 20); fillStroke(cur ? '#fff3c0' : '#ffffff', cur ? 5 : 3, cur ? '#c98a00' : OUT);
+    drawWizard(x + 130, y + 148, 0.78, T, 0, '#ffd84d', Object.assign({}, WIZ_PAL, { hat: sk.hat, brim: sk.brim }, sk.trim ? { trim: sk.trim } : {}));
+    txt(sk.name, x + 130, y + 168, 22, OUT);
+    if (cur) txt('使用中', x + 130, y + 202, 20, '#c98a00');
+    else if (own) button(x + 50, y + 180, 160, 36, '換上', () => { save.skin = sk.id; writeSave(); SFX.buy(); }, { size: 18, color: '#7be35a' });
+    else if (sk.reward) txt(`破關星星 ${sk.reward} 顆解鎖`, x + 130, y + 202, 17, '#9a8fae');
+    else button(x + 40, y + 180, 180, 36, `${sk.price} 金幣`, () => { save.gold -= sk.price; save.skins[sk.id] = true; save.skin = sk.id; writeSave(); SFX.buy(); }, { size: 18, color: '#ffb84d', disabled: save.gold < sk.price });
+  });
 }
 
 // ============================================================
@@ -5920,6 +6087,7 @@ window.addEventListener('keydown', e => {
   if (state === 'story') { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); advanceStory(); } return; }
   if (state !== 'play' || !G || G.over) return;
   if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { G.paused = !G.paused; return; }
+  if (e.key === 'f' || e.key === 'F') { toggleSpeed(); return; }
   if (G.paused) return;
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= 8 && G.loadout[n - 1]) pressSpell(G.loadout[n - 1]);
@@ -5937,7 +6105,7 @@ function frame(now) {
   if (isTouch && window.innerHeight > window.innerWidth && state === 'play' && G && !G.over) G.paused = true;
   buttons = [];
   if (state === 'story' && !story) goState('select');
-  if (state === 'play') update(dt);
+  if (state === 'play') { update(dt); if (save.speed === 2 && G && !G.paused && !G.over) update(dt); }
   else if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
   if (state === 'story') story.shown += dt * 30;
   setMusic(state === 'story' ? story.sc.music
@@ -5960,7 +6128,7 @@ initCloud();
 
 // 除錯／自動測試用
 window.__wtd = { startLevel, enterLevel, playStory, update, useSpell, spawn, go: s => { state = s; }, get story() { return story; }, Music, get G() { return G; }, get save() { return save; }, set save(v) { save = v; },
-  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, BAL, UPGRADES, STORY };
+  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, BAL, UPGRADES, STORY };
 })();
 </script>
 </body>
