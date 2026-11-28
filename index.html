@@ -3162,7 +3162,15 @@ let T = 0;
 let buttons = [];
 let resetArmed = 0, respecArmed = 0;
 let afterTap = null;   // 等這次點擊完成後才執行的動作
-let bookSel = 'fire', bookPage = 0, selPage = -1, shopTab = 0;
+let bookSel = 'fire', bookPage = 0, selPage = -1, shopTab = 0, bookCombo = false;
+const COMBOS = [
+  ['碎冰', '凍住的敵人被火系魔法打中：冰塊碎裂，傷害 ×2。'],
+  ['毒爆', '中毒的敵人被火系魔法打中：剩下的毒一次爆開，連周圍敵人一起受傷。'],
+  ['夢中驚雷', '睡著的敵人被雷電魔法打中：必定暴擊（2.5 倍），然後被嚇醒。'],
+  ['急凍', '濕透的敵人被冰錐、冰霜新星打中：直接凍住 2 秒（BOSS、重型除外）。'],
+  ['導電', '濕透的敵人受到的雷電傷害 +50%。'],
+  ['印記轉移', '帶弱點印記的敵人倒下時，印記跳到附近最近的敵人身上。'],
+];
 let toast = null;      // { s, t }
 let transT = 0;        // 換畫面淡入
 let story = null;      // { id, sc, i, shown, onDone }
@@ -3244,6 +3252,8 @@ function claimHardRewards() {
 // 等級 lv 時的魔法威力倍率（用來把前面的關卡拉到主角目前等級的難度）
 const HARD_FLOOR = 80, HARD_BUDGET = 32000;
 // 破關模式每一關的血量微調（用 Lv.100 滿等自動玩家逐關校準）
+// 破關模式最後 10 關的放寬係數（用 Lv.100 滿等自動玩家校準到勝率約 4 成）
+const HARD_EASE = { 91: 0.9, 93: 0.25, 94: 0.75, 95: 0.2, 96: 0.25, 97: 0.25, 98: 0.45, 99: 0.25, 100: 0.55 };
 // 沒列出的關卡是 1（至少保留破關模式的 +20～30%）
 const HARD_HP = {
   1: 1.9, 2: 2.2, 3: 1.85, 4: 1.8, 5: 2, 6: 1.15, 7: 1.1, 8: 1.75, 10: 5.95, 11: 2.2, 12: 1.6, 14: 1.25, 15: 1.15, 16: 1.55,
@@ -3265,9 +3275,17 @@ function startLevel(n, endless) {
   const queue = endless ? endlessQueue(1, 0) : [], hm = endless ? 1 : hardMulOf(n);
   // 破關模式：前面的關卡敵人至少有第 HARD_FLOOR 關的強度、數量變多（最多 1.5 倍），
   // 敵人總血量太少的關卡再把血量補到接近第八章的水準，免得 Lv.100 的主角一下就清完
-  const E = hm > 1 ? Math.max(n, HARD_FLOOR) : n, more = hm > 1 ? 1 + Math.max(0, HARD_FLOOR - n) / (HARD_FLOOR * 2) : 1;
-  const fill = hm > 1 && !L.boss ? Math.pow(Math.max(1, HARD_BUDGET / (levelBudget(n) * more)), 0.85) : 1;
-  for (const [t0, type, cnt, iv] of L.groups) { const c = Math.round(cnt * more); for (let i = 0; i < c; i++) queue.push({ t: t0 + i * iv * cnt / c, type }); }
+  // HARD_EASE：破關模式最後幾關太難時，減少小兵數量、敵人攻擊力和小頭目血量（不動血量倍率，保留 +20～30%）
+  const ease = hm > 1 ? HARD_EASE[n] || 1 : 1;
+  const E = hm > 1 ? Math.max(n, HARD_FLOOR) : n, more = hm > 1 ? (1 + Math.max(0, HARD_FLOOR - n) / (HARD_FLOOR * 2)) * Math.max(0.6, ease) : 1;
+  // 第 91～100 關本來就是最強的關卡，不再補血量（只保留 +20～30%）
+  const fill = hm > 1 && !L.boss && n <= 90 ? Math.pow(Math.max(1, HARD_BUDGET / (levelBudget(n) * more)), 0.85) : 1;
+  for (const [t0, type, cnt, iv] of L.groups) {
+    // 放寬時，巨像、巨人這類重型敵人減少得比較多（至少留 1 隻）
+    const heavy = ENEMY[type].heavy || ENEMY[type].armor;
+    const c = Math.max(1, Math.round(cnt * (heavy && ease < 1 ? more / Math.max(0.6, ease) * ease : more)));
+    for (let i = 0; i < c; i++) queue.push({ t: t0 + i * iv * cnt / c, type });
+  }
   if (hm > 1 && !L.boss) queue.push({ t: 20, type: 'boss' + (chapterOf(n) + 1) });
   queue.sort((a, b) => a.t - b.t);
   normalizeLoadout(false);
@@ -3280,7 +3298,7 @@ function startLevel(n, endless) {
     castleMax, castleHp: castleMax, barrier: 0, barrierT: 0,
     mpMax, mp: mpMax, mpRegen: BAL.regenBase + BAL.regenPerLv * (lv - 1) + BAL.springRegen * u.spring,
     power: (1 + BAL.powerPerLv * (lv - 1)) * (1 + BAL.staffPct * (u.staff || 0)),
-    hpMul: (1 + BAL.hpPerStage * (E - 1)) * (endless ? 1.2 : LEVEL_HP[n] || 1) * hm * fill * (hm > 1 ? HARD_HP[n] || 1 : 1), dmgMul: (1 + BAL.dmgPerStage * (E - 1)) * Math.sqrt(hm * fill), hardMul: hm,
+    hpMul: (1 + BAL.hpPerStage * (E - 1)) * (endless ? 1.2 : LEVEL_HP[n] || 1) * hm * fill * (hm > 1 ? HARD_HP[n] || 1 : 1), dmgMul: (1 + BAL.dmgPerStage * (E - 1)) * Math.sqrt(hm * fill) * ease, hardMul: hm, ease,
     goldMul: BAL.goldScale * (1 + BAL.goldPerStage * (E - 1)) * (hm > 1 ? HARD_GOLD : 1),
     loadout: [...save.loadout], sel: save.loadout.find(id => SPELL[id].type === 'target') || 'fire',
     cds: {}, ultUsed: false,
@@ -3351,7 +3369,7 @@ function nextWave() {
 function spawn(type, fromQueue, x) {
   const d = ENEMY[type];
   // 破關模式一般關卡多出來的 BOSS 是小頭目（血量 60%，第八～十章的 BOSS 本身很硬，只用 30%）
-  const hp = Math.round(d.boss ? d.hp * G.hardMul * bossGap(d) * (G.miniBoss ? (d.boss >= 8 ? 0.3 : 0.6) : 1) * (G.hardHp || 1) : d.hp * G.hpMul);
+  const hp = Math.round(d.boss ? d.hp * G.hardMul * bossGap(d) * (G.miniBoss ? (d.boss >= 8 ? 0.3 : 0.6) * (G.ease || 1) : 1) * (G.hardHp || 1) : d.hp * G.hpMul);
   let y;
   if (d.boss === 2) y = 250; else if (d.boss === 3) y = 330; else if (d.boss === 4) y = 240; else if (d.boss === 5) y = 320; else if (d.boss === 6) y = 350;
   else if (d.boss === 7) y = GROUND + 6; else if (d.boss === 8 || d.boss === 9) y = GROUND + 4; else if (d.boss === 10) y = 330;
@@ -3411,7 +3429,7 @@ const DMG_COLOR = { fire: '#ffb03d', ice: '#a8ecff', bolt: '#fff36b', meteor: '#
   missile: '#fff07a', tornado: '#8fe8c8', quake: '#e8b878', fairy: '#9ff0c8',
   dragon: '#ff8a5a', moen: '#c9a0ff', siphon: '#7ad7ff', giant: '#d9a066', comet: '#8fd8ff', turret: '#ff8fc8', phoenix: '#ffb03d',
   charm: '#ff8fc8', mirror: '#bfe8ff', wave: '#4fb8ff', bubble: '#9fe6ff', trident: '#ffd84d', whale: '#62a8ff', ally: '#ff8fc8',
-  kcall: '#ff8fd0', mecha: '#d9a066', bell: '#ffe46b', dream: '#c9b8ff', river: '#8fd8ff', angel: '#fff3a8' };
+  toxic: '#b77ae0', kcall: '#ff8fd0', mecha: '#d9a066', bell: '#ffe46b', dream: '#c9b8ff', river: '#8fd8ff', angel: '#fff3a8' };
 // 持續傷害：不跳數字、不擊退
 const DOT = { flame: 1, blizzard: 1, gravity: 1, holy: 1, beam: 1, vine: 1, poison: 1 };
 function damage(e, amt, kind) {
@@ -3492,11 +3510,43 @@ function damage(e, amt, kind) {
   }
   if (d.heavy && kind === 'flame') amt *= 2;
   if (e.wet > 0 && SHOCK_KIND[kind]) amt *= 1.5;
+  // ---------- 魔法組合技 ----------
+  if (!DOT[kind]) {
+    // 碎冰：被冰凍的敵人遭到火系攻擊，冰塊碎裂、傷害加倍（凍結也會解除）
+    if (e.frz > 0 && FIRE_KIND[kind]) {
+      amt *= 2; e.frz = 0; e.stun = 0;
+      comboFx(e, '碎冰！×2', '#bff0ff', ['#d9f6ff', '#ffffff', '#62cfff']);
+    }
+    // 夢中驚雷：睡著的敵人被雷電打中，必定暴擊（共 2.5 倍）並被嚇醒
+    else if (e.sleep > 0 && SHOCK_KIND[kind]) {
+      amt *= 2.5 / 1.3; e.sleep = 0;
+      comboFx(e, '夢中驚雷！暴擊', '#fff36b', ['#fff36b', '#c9b8ff', '#ffffff']);
+    }
+    // 急凍：濕透的敵人被冰系打中，直接凍住 2 秒（BOSS、重型敵人除外）
+    if (e.wet > 0 && kind === 'ice' && !d.boss && !d.heavy) {
+      e.wet = 0; e.stun = Math.max(e.stun, 2); e.frz = e.stun;
+      comboFx(e, '急凍！', '#a8ecff', ['#bff0ff', '#4fb8ff', '#ffffff']);
+    }
+    // 毒爆：中毒的敵人被火系打中，毒氣爆炸，波及周圍的敵人
+    if (e.psn > 0 && FIRE_KIND[kind]) {
+      const blast = e.psnDps * Math.max(1, e.psn) * 0.8;
+      e.psn = 0; e.psnDps = 0;
+      comboFx(e, '毒爆！', '#d9a8ff', ['#b77ae0', '#7be35a', '#ffffff']);
+      G.fx.push({ type: 'ring', x: e.x, y: cy(e), r: 110, life: 0.4, max: 0.4, color: '#b77ae0' });
+      for (const o of G.enemies) if (!o.dead && o !== e && !(o.charm > 0) && Math.hypot(o.x - e.x, cy(o) - cy(e)) < 110 + ENEMY[o.type].r) damage(o, blast, 'toxic');
+      amt += blast;
+    }
+  }
   if (e.mark > 0) amt *= e.markAmp;
   e.hp -= amt; e.flash = 0.1;
   if (!d.boss && !d.heavy && !DOT[kind]) e.kb = Math.min(12, e.kb + 5);
   if (!DOT[kind]) addText(Math.max(1, Math.round(amt)), e.x + (Math.random() - 0.5) * 20, e.y - d.h, DMG_COLOR[kind] || '#fff', d.boss ? 30 : 24);
   if (e.hp <= 0) kill(e);
+}
+function comboFx(e, label, color, colors) {
+  addText(label, e.x, e.y - ENEMY[e.type].h - 40, color, 26);
+  burst(e.x, cy(e), 14, colors, 260, 100, 7, 0.5);
+  G.combos = (G.combos || 0) + 1;
 }
 function wakeGiant(e) {
   if (e.awake) return;
@@ -3539,6 +3589,16 @@ function kill(e, opt = {}) {
       o.psn = Math.max(o.psn, 6); o.psnDps = Math.max(o.psnDps, e.psnDps);
     }
     burst(e.x, cy(e), 10, ['#b77ae0', '#7be35a'], 160, -40, 6, 0.6);
+  }
+  // 印記轉移：帶著弱點印記的敵人倒下時，印記跳到附近最近的敵人身上
+  if (e.mark > 0) {
+    let nx = null, nd = 260;
+    for (const o of G.enemies) { if (o.dead || o === e || o.charm > 0 || o.mark > 0) continue; const dd = Math.hypot(o.x - e.x, cy(o) - cy(e)); if (dd < nd) { nd = dd; nx = o; } }
+    if (nx) {
+      nx.mark = Math.max(e.mark, 3); nx.markAmp = e.markAmp;
+      G.fx.push({ type: 'bolt', pts: [{ x: e.x, y: cy(e) }, { x: nx.x, y: cy(nx) }], life: 0.3, max: 0.3, w: 0.5 });
+      addText('印記轉移！', nx.x, nx.y - ENEMY[nx.type].h - 24, '#ff6a6a', 22);
+    }
   }
   if (e.type === 'boss8') for (const o of G.enemies) if (!o.dead && o.type === 'tentacle') kill(o, { noGold: true });
   if (d.boss) { G.boss = null; G.shake = 16; G.fx.push({ type: 'screen', life: 0.3, max: 0.3 }); SFX.thunder(); }
@@ -4520,7 +4580,7 @@ function shoot(e, kind) {
   const d = ENEMY[e.type];
   const sx = e.x - (d.boss ? 70 : 22), sy = e.y - (d.boss === 1 ? 120 : d.boss ? 70 : 30);
   const tx = WALL_X - 10 - Math.random() * 50, ty = 420 + Math.random() * 140;
-  const dmg = d.boss ? d.dmg * Math.sqrt(G.hardMul) * (1 + (bossGap(d) - 1) * 0.5) : d.dmg * G.dmgMul;
+  const dmg = d.boss ? d.dmg * Math.sqrt(G.hardMul) * (1 + (bossGap(d) - 1) * 0.5) * (G.ease || 1) : d.dmg * G.dmgMul;
   // 樹根：沿著地面竄向城牆
   if (kind === 'root') { const x0 = e.x - 60, t = 1.8; G.shots.push({ kind, x: x0, y: 600, vx: (WALL_X - x0) / t, vy: 0, g: 0, dmg }); return; }
   if (kind === 'orb' || kind === 'drain' || kind === 'water' || kind === 'ink' || kind === 'gear') {
@@ -5933,7 +5993,15 @@ function renderBook() {
     if (id) { fillStroke('#efe4ff', 3); drawSpellIcon(id, x, 626, 0.8); }
     else { ctx.setLineDash([5, 5]); ctx.lineWidth = 3; ctx.strokeStyle = '#b9aec8'; ctx.stroke(); ctx.setLineDash([]); }
   }
-  txt('Lv6、14、30、61、81 各加一格', 330 + slots * 70, 626, slots >= 8 ? 16 : 18, '#9a8fae', 'left');
+  txt('出戰欄位在 Lv6、14、30、61、81 各加一格', 90, 666, 15, '#9a8fae', 'left');
+  button(1030, 600, 160, 50, bookCombo ? '關閉組合技' : '魔法組合技', () => { bookCombo = !bookCombo; }, { size: 20, color: '#ff8a3d' });
+  if (bookCombo) {
+    rrect(790, 112, 400, 476, 22); fillStroke('#fff3c0', 4, '#c98a00');
+    txt('魔法組合技', 990, 146, 28, '#c98a00');
+    buttons.push({ x: 790, y: 112, w: 400, h: 476, fn: () => {} });   // 擋住下面的升級、裝備按鈕
+    let yy = 182;
+    for (const [nm, ds] of COMBOS) { txt('★ ' + nm, 812, yy, 19, '#e8484f', 'left'); yy = wrapText(ds, 812, yy + 24, 360, 21, 15, OUT) + 6; }
+  }
   drawToast();
 }
 
@@ -6128,7 +6196,7 @@ initCloud();
 
 // 除錯／自動測試用
 window.__wtd = { startLevel, enterLevel, playStory, update, useSpell, spawn, go: s => { state = s; }, get story() { return story; }, Music, get G() { return G; }, get save() { return save; }, set save(v) { save = v; },
-  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, BAL, UPGRADES, STORY };
+  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, UPGRADES, STORY };
 })();
 </script>
 </body>
