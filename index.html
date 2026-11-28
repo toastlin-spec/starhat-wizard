@@ -860,7 +860,7 @@ const SAVE_KEY = 'starhat_wizard_td_v1';
 const defSave = () => ({
   cleared: 0, stars: {}, gold: 0, muted: false, musicOff: false,
   upgrades: { wall: 0, crystal: 0, spring: 0, owl: 0, thorns: 0, staff: 0 },
-  ranks: {}, loadout: [], seen: {}, hardStars: {},
+  ranks: {}, loadout: [], seen: {}, hardStars: {}, hardRewards: {},
 });
 let save = defSave();
 // 把讀到的存檔（本機或雲端）套用成目前進度；t 是最後存檔時間，用來判斷哪份比較新
@@ -869,7 +869,7 @@ function applySave(s) {
   save = Object.assign(defSave(), s);
   save.upgrades = Object.assign(defSave().upgrades, s.upgrades || {});
   save.stars = Object.assign({}, s.stars); save.ranks = Object.assign({}, s.ranks); save.seen = Object.assign({}, s.seen);
-  save.hardStars = Object.assign({}, s.hardStars);
+  save.hardStars = Object.assign({}, s.hardStars); save.hardRewards = Object.assign({}, s.hardRewards);
   // 別台裝置的版本關卡比較多（例如 100 關）：過關數調成本版最多關，超出的關卡星星不算
   if (save.cleared > MAX_STAGE) save.cleared = MAX_STAGE;
   for (const k of Object.keys(save.stars)) if (+k > MAX_STAGE) delete save.stars[k];
@@ -2105,7 +2105,20 @@ function staffTip() {
 const WIZ_PAL = { boot: '#6b4a3a', robe: '#4f7cf0', trim: '#ffd84d', hair: '#8a5a3c', skin: '#ffe3c8', eye: OUT, blush: 'rgba(255,120,150,.55)', hat: '#7a4fe0', brim: '#6a3fd0', staff: '#fdf6ff', orb: '#ff8fc8' };
 const MASTER_PAL = { boot: '#5a3a2a', robe: '#2f4fa8', trim: '#ffd84d', hair: '#f0f0f8', skin: '#ffe0c4', eye: OUT, blush: 'rgba(255,120,150,.4)', hat: '#3a3a9a', brim: '#2a2a80', staff: '#c9a06a', orb: '#7af0ff' };
 const SHADOW_PAL = { boot: '#1a1228', robe: '#2b1f48', trim: '#8a5ae0', hair: '#14102a', skin: '#4a3a6a', eye: '#ff4a6a', blush: 'rgba(160,60,200,.5)', hat: '#1e1438', brim: '#14102a', staff: '#3a2a5a', orb: '#8a3cff' };
-function drawWizard(x, y, s, t, cast, glowColor, pal = WIZ_PAL) {
+let heroPalKey = null, heroPalCache = null;
+function heroPal() {
+  const rw = save.hardRewards || {}, key = (rw[200] ? 'r' : '') + (rw[300] ? 'g' : '');
+  if (key === heroPalKey) return heroPalCache;
+  heroPalKey = key; heroPalCache = Object.assign({}, WIZ_PAL);
+  if (rw[200]) {
+    const g = ctx.createLinearGradient(-13, -85, 13, -59);
+    ['#ff6a6a', '#ffb03d', '#ffe46b', '#7be38a', '#62a8ff', '#c9a0ff'].forEach((c, i) => g.addColorStop(i / 5, c));
+    heroPalCache.orb = g;
+  }
+  if (rw[300]) Object.assign(heroPalCache, { hat: '#ffd84d', brim: '#e8b020', trim: '#ff8fc8' });
+  return heroPalCache;
+}
+function drawWizard(x, y, s, t, cast, glowColor, pal = heroPal()) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const br = Math.sin(t * 3) * 1.5;
@@ -3186,6 +3199,23 @@ function chapterOf(n) { return Math.min(PLAY_CHAPTERS - 1, Math.floor((n - 1) / 
 // 破關模式：通過第 100 關後，每一關敵人變強 20～30%（第 1 關 +20%，越後面越強，第 100 關 +30%），一般關卡也會出現該章的 BOSS
 function hardMode() { return save.cleared >= MAX_STAGE; }
 const HARD_GOLD = 1.5;   // 破關模式：打倒敵人和過關獎勵的金幣 ×1.5
+// 破關星星的里程碑獎勵（達成時自動領取，只有金幣和外觀，不會讓主角變強）
+const HARD_REWARDS = [
+  { need: 100, name: '20000 金幣', gold: 20000 },
+  { need: 200, name: '彩虹法杖（法杖寶珠變成彩虹色）' },
+  { need: 300, name: '傳說金色星帽＋稱號「傳說星帽大法師」' },
+];
+const hardStarTotal = () => Object.values(save.hardStars || {}).reduce((a, b) => a + b, 0);
+function claimHardRewards() {
+  const got = [], total = hardStarTotal();
+  for (const r of HARD_REWARDS) {
+    if (save.hardRewards[r.need] || total < r.need) continue;
+    save.hardRewards[r.need] = true;
+    if (r.gold) save.gold += r.gold;
+    got.push(r);
+  }
+  return got;
+}
 function hardMulOf(n) { return hardMode() ? 1.2 + 0.1 * (n - 1) / (MAX_STAGE - 1) : 1; }
 function startLevel(n) {
   const L = LEVELS[n - 1], lv = heroLv(), u = save.upgrades;
@@ -4858,7 +4888,10 @@ function finish(win) {
     if (first) save.cleared = G.stage;
     save.stars[G.stage] = Math.max(save.stars[G.stage] || 0, G.stars);
     // 破關模式另外記一組星星
-    if (G.hardMul > 1) { res.hardNew = G.stars > (save.hardStars[G.stage] || 0); save.hardStars[G.stage] = Math.max(save.hardStars[G.stage] || 0, G.stars); }
+    if (G.hardMul > 1) {
+      res.hardNew = G.stars > (save.hardStars[G.stage] || 0); save.hardStars[G.stage] = Math.max(save.hardStars[G.stage] || 0, G.stars);
+      res.rewards = claimHardRewards();
+    }
     const to = heroLv();
     if (to > from) {
       res.levelUp = { from, to };
@@ -5522,6 +5555,7 @@ function drawResult() {
     drawCoin(470, 322, 13); txt(`擊倒 +${R.gold}　過關獎勵 +${R.bonus}`, 490, 323, 22, '#c98a00', 'left');
     let y = 356;
     if (G.hardMul > 1) { txt('破關模式：金幣 ×1.5' + (R.hardNew ? '　破關星星更新！' : ''), 640, y + 4, 20, '#e8484f'); y += 30; }
+    for (const rw of R.rewards || []) { txt(`破關星星 ${rw.need} 顆達成！獲得：${rw.name}`, 640, y + 4, 20, '#c98a00'); y += 30; }
     if (R.levelUp || R.spGain > 0) {
       const lines = (R.levelUp ? 1 : 0) + R.learned.length + (R.newSlot ? 1 : 0) + (R.spGain > 0 ? 1 : 0);
       rrect(380, y, 520, 22 + lines * 34, 20); fillStroke('#efe4ff', 3, '#a98bff');
@@ -5653,7 +5687,7 @@ function renderSelect() {
   panel();
   drawWizard(112, 186, 0.62, T, 0, '#ffd84d');
   const lv = heroLv(), sp = spInfo();
-  txt('維維小法師', 170, 74, 32, OUT, 'left');
+  if (save.hardRewards && save.hardRewards[300]) txt('傳說星帽大法師', 170, 74, 26, '#c98a00', 'left'); else txt('維維小法師', 170, 74, 32, OUT, 'left');
   rrect(366, 54, 104, 40, 20); fillStroke('#7a4fe0', 3);
   txt('Lv.' + lv, 418, 75, 24, '#fff');
   if (hardMode()) { rrect(366, 98, 104, 22, 11); ctx.fillStyle = '#e8484f'; ctx.fill(); txt('破關模式', 418, 109, 15, '#fff'); }
@@ -5667,7 +5701,11 @@ function renderSelect() {
   drawStar(930, 74, 18, '#ffd84d', OUT, 3); txt(`${totalStars} / ${MAX_STAGE * 3}`, 956, 75, 24, OUT, 'left');
   drawCoin(930, 132, 14); txt(String(save.gold), 956, 133, 24, OUT, 'left');
   const hard = hardMode();
-  if (hard) { const hs = Object.values(save.hardStars).reduce((a, b) => a + b, 0); drawStar(1068, 134, 13, '#ff8a9a', OUT, 2.5); txt(`破關 ${hs} / ${MAX_STAGE * 3}`, 1086, 135, 18, '#e8484f', 'left'); }
+  if (hard) {
+    const hs = hardStarTotal(), next = HARD_REWARDS.find(r => !save.hardRewards[r.need]);
+    drawStar(1068, 134, 13, '#ff8a9a', OUT, 2.5); txt(`破關 ${hs} / ${MAX_STAGE * 3}`, 1086, 135, 18, '#e8484f', 'left');
+    txt(next ? `下一個獎勵：${next.need} 顆 → ${next.name.split('（')[0].split('＋')[0]}` : '破關獎勵已全部領取！', 1190, 160, 14, '#9a6a7a', 'right');
+  }
   musicButton(1120, 84);
   soundButton(1180, 84);
   const open = Math.min(MAX_STAGE, save.cleared + 1);
