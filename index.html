@@ -860,7 +860,7 @@ const SAVE_KEY = 'starhat_wizard_td_v1';
 const defSave = () => ({
   cleared: 0, stars: {}, gold: 0, muted: false, musicOff: false,
   upgrades: { wall: 0, crystal: 0, spring: 0, owl: 0, thorns: 0, staff: 0 },
-  ranks: {}, loadout: [], seen: {},
+  ranks: {}, loadout: [], seen: {}, hardStars: {},
 });
 let save = defSave();
 // 把讀到的存檔（本機或雲端）套用成目前進度；t 是最後存檔時間，用來判斷哪份比較新
@@ -869,6 +869,7 @@ function applySave(s) {
   save = Object.assign(defSave(), s);
   save.upgrades = Object.assign(defSave().upgrades, s.upgrades || {});
   save.stars = Object.assign({}, s.stars); save.ranks = Object.assign({}, s.ranks); save.seen = Object.assign({}, s.seen);
+  save.hardStars = Object.assign({}, s.hardStars);
   // 別台裝置的版本關卡比較多（例如 100 關）：過關數調成本版最多關，超出的關卡星星不算
   if (save.cleared > MAX_STAGE) save.cleared = MAX_STAGE;
   for (const k of Object.keys(save.stars)) if (+k > MAX_STAGE) delete save.stars[k];
@@ -3182,10 +3183,15 @@ function endStory() {
 }
 function chapterOf(n) { return Math.min(PLAY_CHAPTERS - 1, Math.floor((n - 1) / 10)); }
 
+// 破關模式：通過第 100 關後，每一關敵人變強 20～30%（第 1 關 +20%，越後面越強，第 100 關 +30%），一般關卡也會出現該章的 BOSS
+function hardMode() { return save.cleared >= MAX_STAGE; }
+const HARD_GOLD = 1.5;   // 破關模式：打倒敵人和過關獎勵的金幣 ×1.5
+function hardMulOf(n) { return hardMode() ? 1.2 + 0.1 * (n - 1) / (MAX_STAGE - 1) : 1; }
 function startLevel(n) {
   const L = LEVELS[n - 1], lv = heroLv(), u = save.upgrades;
-  const queue = [];
+  const queue = [], hm = hardMulOf(n);
   for (const [t0, type, cnt, iv] of L.groups) for (let i = 0; i < cnt; i++) queue.push({ t: t0 + i * iv, type });
+  if (hm > 1 && !L.boss) queue.push({ t: 20, type: 'boss' + (chapterOf(n) + 1) });
   queue.sort((a, b) => a.t - b.t);
   normalizeLoadout(false);
   const mpMax = BAL.mpBase + BAL.mpPerLv * (lv - 1) + BAL.crystalMp * u.crystal;
@@ -3196,7 +3202,7 @@ function startLevel(n) {
     castleMax, castleHp: castleMax, barrier: 0, barrierT: 0,
     mpMax, mp: mpMax, mpRegen: BAL.regenBase + BAL.regenPerLv * (lv - 1) + BAL.springRegen * u.spring,
     power: (1 + BAL.powerPerLv * (lv - 1)) * (1 + BAL.staffPct * (u.staff || 0)),
-    hpMul: (1 + BAL.hpPerStage * (n - 1)) * (LEVEL_HP[n] || 1), dmgMul: 1 + BAL.dmgPerStage * (n - 1), goldMul: BAL.goldScale * (1 + BAL.goldPerStage * (n - 1)),
+    hpMul: (1 + BAL.hpPerStage * (n - 1)) * (LEVEL_HP[n] || 1) * hm, dmgMul: (1 + BAL.dmgPerStage * (n - 1)) * hm, hardMul: hm, goldMul: BAL.goldScale * (1 + BAL.goldPerStage * (n - 1)) * (hm > 1 ? HARD_GOLD : 1),
     loadout: [...save.loadout], sel: save.loadout.find(id => SPELL[id].type === 'target') || 'fire',
     cds: {}, ultUsed: false,
     owlLv: u.owl, owlT: 1, owlAnim: 0, thorns: BAL.thornsDmg * u.thorns,
@@ -3217,7 +3223,7 @@ function startLevel(n) {
 
 function spawn(type, fromQueue, x) {
   const d = ENEMY[type];
-  const hp = Math.round(d.boss ? d.hp : d.hp * G.hpMul);
+  const hp = Math.round(d.boss ? d.hp * G.hardMul : d.hp * G.hpMul);
   let y;
   if (d.boss === 2) y = 250; else if (d.boss === 3) y = 330; else if (d.boss === 4) y = 240; else if (d.boss === 5) y = 320; else if (d.boss === 6) y = 350;
   else if (d.boss === 7) y = GROUND + 6; else if (d.boss === 8 || d.boss === 9) y = GROUND + 4; else if (d.boss === 10) y = 330;
@@ -4385,7 +4391,7 @@ function shoot(e, kind) {
   const d = ENEMY[e.type];
   const sx = e.x - (d.boss ? 70 : 22), sy = e.y - (d.boss === 1 ? 120 : d.boss ? 70 : 30);
   const tx = WALL_X - 10 - Math.random() * 50, ty = 420 + Math.random() * 140;
-  const dmg = d.boss ? d.dmg : d.dmg * G.dmgMul;
+  const dmg = d.boss ? d.dmg * G.hardMul : d.dmg * G.dmgMul;
   // 樹根：沿著地面竄向城牆
   if (kind === 'root') { const x0 = e.x - 60, t = 1.8; G.shots.push({ kind, x: x0, y: 600, vx: (WALL_X - x0) / t, vy: 0, g: 0, dmg }); return; }
   if (kind === 'orb' || kind === 'drain' || kind === 'water' || kind === 'ink' || kind === 'gear') {
@@ -4848,9 +4854,11 @@ function finish(win) {
     G.stars = ratio >= 0.8 ? 3 : ratio >= 0.45 ? 2 : 1;
     const from = heroLv(), spBefore = spInfo().total, slotsBefore = slotsFor(from);
     const first = G.stage > save.cleared;
-    res.bonus = Math.round((20 + 5 * G.stage) * (first ? 2 : 1));
+    res.bonus = Math.round((20 + 5 * G.stage) * (first ? 2 : 1) * (G.hardMul > 1 ? HARD_GOLD : 1));
     if (first) save.cleared = G.stage;
     save.stars[G.stage] = Math.max(save.stars[G.stage] || 0, G.stars);
+    // 破關模式另外記一組星星
+    if (G.hardMul > 1) { res.hardNew = G.stars > (save.hardStars[G.stage] || 0); save.hardStars[G.stage] = Math.max(save.hardStars[G.stage] || 0, G.stars); }
     const to = heroLv();
     if (to > from) {
       res.levelUp = { from, to };
@@ -5374,6 +5382,7 @@ function drawHUD() {
     const x = 640 + Math.max(0, 0.25 - p) * 1600;
     txt(`第 ${G.stage} 關`, x, 285, 66, '#ffe46b', 'center', 12);
     txt(G.L.name, x, 350, 34, '#ffffff', 'center', 8);
+    if (G.hardMul > 1) txt(`破關模式：敵人變強 ${Math.round((G.hardMul - 1) * 100)}%，每關都有 BOSS！金幣 ×1.5`, x, 400, 24, '#ff8a9a', 'center', 6);
     ctx.globalAlpha = 1;
   }
   if (G.bossIntro > 0) {
@@ -5512,6 +5521,7 @@ function drawResult() {
     txt(`城堡剩餘 ${Math.round(G.castleHp / G.castleMax * 100)}%　擊退 ${G.kills} 名敵人`, 640, 284, 22, OUT);
     drawCoin(470, 322, 13); txt(`擊倒 +${R.gold}　過關獎勵 +${R.bonus}`, 490, 323, 22, '#c98a00', 'left');
     let y = 356;
+    if (G.hardMul > 1) { txt('破關模式：金幣 ×1.5' + (R.hardNew ? '　破關星星更新！' : ''), 640, y + 4, 20, '#e8484f'); y += 30; }
     if (R.levelUp || R.spGain > 0) {
       const lines = (R.levelUp ? 1 : 0) + R.learned.length + (R.newSlot ? 1 : 0) + (R.spGain > 0 ? 1 : 0);
       rrect(380, y, 520, 22 + lines * 34, 20); fillStroke('#efe4ff', 3, '#a98bff');
@@ -5525,7 +5535,7 @@ function drawResult() {
       if (R.newSlot) { txt('魔法欄位 +1！', 640, y, 21, '#c98a00'); y += 34; }
       if (R.spGain > 0) { txt(`獲得技能點 +${R.spGain}` + (G.stars === 3 ? '（含三星獎勵）' : ''), 640, y, 21, '#e8484f'); y += 34; }
     }
-    if (final) txt('維維成為真正的星帽大法師！謝謝你玩到最後！', 640, 548, 22, '#7a4fe0');
+    if (final) txt(G.hardMul > 1 ? '破關模式第 100 關也過了！你是最強的星帽大法師！' : '維維成為真正的星帽大法師！破關模式已開啟，每關都更強了！', 640, 548, 22, '#7a4fe0');
     if (G.stage < MAX_STAGE) {
       button(368, 572, 170, 60, '再玩一次', () => startLevel(G.stage), { size: 22 });
       button(555, 572, 170, 60, '選擇關卡', () => { goState('select'); }, { size: 22, color: '#a98bff' });
@@ -5646,6 +5656,7 @@ function renderSelect() {
   txt('維維小法師', 170, 74, 32, OUT, 'left');
   rrect(366, 54, 104, 40, 20); fillStroke('#7a4fe0', 3);
   txt('Lv.' + lv, 418, 75, 24, '#fff');
+  if (hardMode()) { rrect(366, 98, 104, 22, 11); ctx.fillStyle = '#e8484f'; ctx.fill(); txt('破關模式', 418, 109, 15, '#fff'); }
   txt('出戰：', 170, 134, 20, '#7a6a8a', 'left');
   const gap = save.loadout.length > 7 ? 36 : 40;
   save.loadout.forEach((id, i) => { circ(246 + i * gap, 134, 17); fillStroke('#efe4ff', 3); drawSpellIcon(id, 246 + i * gap, 134, 0.52); });
@@ -5655,6 +5666,8 @@ function renderSelect() {
   const totalStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
   drawStar(930, 74, 18, '#ffd84d', OUT, 3); txt(`${totalStars} / ${MAX_STAGE * 3}`, 956, 75, 24, OUT, 'left');
   drawCoin(930, 132, 14); txt(String(save.gold), 956, 133, 24, OUT, 'left');
+  const hard = hardMode();
+  if (hard) { const hs = Object.values(save.hardStars).reduce((a, b) => a + b, 0); drawStar(1068, 134, 13, '#ff8a9a', OUT, 2.5); txt(`破關 ${hs} / ${MAX_STAGE * 3}`, 1086, 135, 18, '#e8484f', 'left'); }
   musicButton(1120, 84);
   soundButton(1180, 84);
   const open = Math.min(MAX_STAGE, save.cleared + 1);
@@ -5673,14 +5686,14 @@ function renderSelect() {
     }
     for (let i = 0; i < 10; i++) {
       const n = ci * 10 + i + 1, x = 268 + i * 102, boss = n % 10 === 0;
-      const st = save.stars[n] || 0, isOpen = n <= open, done = n <= save.cleared;
+      const st = (hard ? save.hardStars[n] : save.stars[n]) || 0, isOpen = n <= open, done = n <= save.cleared;
       let r = boss ? 28 : 23;
       if (isOpen && !done) r += Math.sin(T * 5) * 2;
       circ(x, ry, r); fillStroke(done ? '#ffd25a' : isOpen ? '#7fd3ff' : '#d4cadd', 3.5);
       if (isOpen) { txt(String(n), x, ry - (boss ? 4 : -1), boss ? 20 : 19, OUT); buttons.push({ x: x - r, y: ry - r, w: r * 2, h: r * 2, fn: () => enterLevel(n) }); }
       else drawLock(x, ry - (boss ? 5 : -2), boss ? 0.8 : 0.75);
       if (boss) txt('BOSS', x, ry + 14, 11, '#e8484f', 'center', 3, '#fff');
-      if (done) for (let k = 0; k < 3; k++) drawStar(x - 13 + k * 13, ry + r + 8, 6, k < st ? '#ffd84d' : '#e0d6e8', OUT, 1.5);
+      if (done) for (let k = 0; k < 3; k++) drawStar(x - 13 + k * 13, ry + r + 8, 6, k < st ? (hard ? '#ff8a9a' : '#ffd84d') : '#e0d6e8', OUT, 1.5);
     }
   });
   [['第 1～50 關', 0], ['第 51～100 關', 1]].forEach(([s, p], i) => {
