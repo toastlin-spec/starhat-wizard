@@ -5545,7 +5545,7 @@ function drawHUD() {
     rrect(160, 76 + i * 40, 170, 34, 17); fillStroke('rgba(58,42,74,.85)', 3, c);
     txt(s, 245, 93 + i * 40, 17, c);
   });
-  // 作者的祕密：點塔頂旗子＝免費大地震、點塔樓小窗＝免費魔力爆發、點城堡大門＝召喚敵方莫恩、點右上角金幣＝花 100 金幣放星辰隕落，不限次數（畫面上不顯示）
+  // 作者的祕密：點塔頂旗子＝免費大地震、點塔樓小窗＝免費魔力爆發、點城堡大門＝召喚敵方莫恩、點右上角金幣＝花 100 金幣放星辰隕落、點血條前的愛心＝鳳凰衝擊，不限次數（畫面上不顯示）
   for (const [id, x, y, w, h] of [['quake', 80, 60, 40, 34], ['surge', 62, 282, 36, 52]]) {
     buttons.push({ x, y, w, h, fn: () => {
       if (G.over || G.paused) return;
@@ -5554,6 +5554,11 @@ function drawHUD() {
   }
   buttons.push({ x: 160, y: 484, w: 80, h: 118, fn: () => { if (!G.over && !G.paused) summonMoenFoe(); } });
   buttons.push({ x: 1066, y: 18, w: 128, h: 46, fn: coinStarfall });
+  // 祕技：點城堡血條前的愛心＝免費鳳凰衝擊（不耗魔力、不進冷卻、還沒學會也能用）
+  buttons.push({ x: 20, y: 16, w: 52, h: 52, fn: () => {
+    if (G.over || G.paused) return;
+    if (useSpell('phoenix', null, null, true, true)) { burst(46, 42, 14, ['#ff6b8a', '#ffb03d', '#ffffff'], 180, 0, 6, 0.5); addText('鳳凰降臨！', 640, 220, '#ffb03d', 34); }
+  } });
   // 魔法列
   const { slots, ult, ult2, right } = hudLayout();
   rrect(12, 626, right - 12, 92, 24); ctx.fillStyle = 'rgba(58,42,74,.66)'; ctx.fill();
