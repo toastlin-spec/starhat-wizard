@@ -863,6 +863,7 @@ const defSave = () => ({
   ranks: {}, loadout: [], seen: {}, hardStars: {}, hardRewards: {},
   speed: 1, endlessBest: 0, items: {}, itemOn: {}, skin: 'default', skins: {},
   staffSkin: 'candy', staffs: {}, owlSkin: 'coco', owls: {}, comboTotal: 0, goldNote: {},
+  killTotal: 0, bossKills: 0, perfectWins: 0, achv: {},
 });
 let save = defSave();
 // 把讀到的存檔（本機或雲端）套用成目前進度；t 是最後存檔時間，用來判斷哪份比較新
@@ -874,6 +875,7 @@ function applySave(s) {
   save.hardStars = Object.assign({}, s.hardStars); save.hardRewards = Object.assign({}, s.hardRewards);
   save.items = Object.assign({}, s.items); save.itemOn = Object.assign({}, s.itemOn); save.skins = Object.assign({}, s.skins);
   save.staffs = Object.assign({}, s.staffs); save.owls = Object.assign({}, s.owls); save.goldNote = Object.assign({}, s.goldNote);
+  save.achv = Object.assign({}, s.achv);
   // 舊存檔：已經拿到彩虹法杖的，直接裝上彩虹杖
   if (!s.staffSkin && save.hardRewards && save.hardRewards[200]) save.staffSkin = 'rainbow';
   // 別台裝置的版本關卡比較多（例如 100 關）：過關數調成本版最多關，超出的關卡星星不算
@@ -3632,6 +3634,8 @@ function kill(e, opt = {}) {
   if (e.dead) return;
   e.dead = true; G.kills++;
   const d = ENEMY[e.type];
+  save.killTotal = (save.killTotal || 0) + 1;
+  if (d.boss) save.bossKills = (save.bossKills || 0) + 1;
   if (!opt.noGold) {
     const g = Math.round(d.gold * G.goldMul);
     G.gold += g;
@@ -5136,6 +5140,7 @@ function finish(win) {
     res.bonus = Math.round((20 + 5 * G.stage) * (first ? 2 : 1) * (G.hardMul > 1 ? HARD_GOLD : 1));
     if (first) save.cleared = G.stage;
     save.stars[G.stage] = Math.max(save.stars[G.stage] || 0, G.stars);
+    if (G.castleHp >= G.castleMax) save.perfectWins = (save.perfectWins || 0) + 1;
     res.goldGot = goldUnlocks();
     // 破關模式另外記一組星星
     if (G.hardMul > 1) {
@@ -5995,6 +6000,9 @@ function renderSelect() {
   button(530, 54, 160, 54, '魔法書', () => { goState('book'); }, { size: 24, color: '#a98bff' });
   if (sp.free > 0) { circ(684, 58, 15); fillStroke('#ff5a6a', 3); txt(String(sp.free), 684, 59, 16, '#fff'); }
   button(710, 54, 170, 54, '城堡工坊', () => { goState('shop'); }, { size: 24, color: '#ff8a3d' });
+  button(710, 116, 170, 40, '成就', () => { goState('achv'); }, { size: 20, color: '#ffd84d' });
+  const ac = achvClaimable();
+  if (ac) { circ(872, 118, 15); fillStroke('#ff5a6a', 3); txt(String(ac), 872, 119, 15, '#fff'); }
   const totalStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
   drawStar(930, 74, 18, '#ffd84d', OUT, 3); txt(`${totalStars} / ${MAX_STAGE * 3}`, 956, 75, 24, OUT, 'left');
   drawCoin(930, 132, 14); txt(String(save.gold), 956, 133, 24, OUT, 'left');
@@ -6193,6 +6201,58 @@ function renderShop() {
   drawToast();
 }
 
+// ============================================================
+//  成就
+// ============================================================
+const sumStars = () => Object.values(save.stars).reduce((a, b) => a + b, 0);
+const ownedGear = () => Object.keys(GEAR).reduce((n, slot) => n + GEAR[slot].list.filter(it => it.id !== GEAR[slot].def && gearOwned(slot, it.id)).length, 0);
+// gold：完成後可以領的金幣；item：完成後解鎖的金色造型（自動解鎖，不用領）
+const ACHIEVEMENTS = [
+  { id: 'g_hat',   name: '傳說金星帽',   desc: '破關模式的破關星星收集 300 顆', goal: 300, val: () => hardStarTotal(), item: '傳說金星帽' },
+  { id: 'g_staff', name: '傳說金杖',     desc: '無盡模式撐到第 30 波',         goal: 30,  val: () => save.endlessBest || 0, item: '傳說金杖' },
+  { id: 'g_owl',   name: '傳說金貓頭鷹', desc: '累計觸發 500 次魔法組合技',     goal: 500, val: () => save.comboTotal || 0, item: '傳說金貓頭鷹' },
+  { id: 'clr10',   name: '初出茅廬',     desc: '通過第 10 關',                 goal: 10,  val: () => save.cleared, gold: 1000 },
+  { id: 'clr50',   name: '糖霜守護者',   desc: '通過第 50 關',                 goal: 50,  val: () => save.cleared, gold: 3000 },
+  { id: 'clr100',  name: '星帽大法師',   desc: '通過第 100 關',                goal: 100, val: () => save.cleared, gold: 10000 },
+  { id: 'star300', name: '星星收藏家',   desc: '一般模式的星星收集 300 顆',     goal: 300, val: sumStars, gold: 5000 },
+  { id: 'combo50', name: '組合技新手',   desc: '累計觸發 50 次魔法組合技',      goal: 50,  val: () => save.comboTotal || 0, gold: 1000 },
+  { id: 'combo200', name: '組合技大師',  desc: '累計觸發 200 次魔法組合技',     goal: 200, val: () => save.comboTotal || 0, gold: 3000 },
+  { id: 'end10',   name: '無盡挑戰者',   desc: '無盡模式撐到第 10 波',         goal: 10,  val: () => save.endlessBest || 0, gold: 2000 },
+  { id: 'end20',   name: '無盡勇者',     desc: '無盡模式撐到第 20 波',         goal: 20,  val: () => save.endlessBest || 0, gold: 5000 },
+  { id: 'kill5k',  name: '怪物獵人',     desc: '累計打倒 5000 個敵人',         goal: 5000, val: () => save.killTotal || 0, gold: 3000 },
+  { id: 'boss50',  name: '屠龍勇者',     desc: '累計打倒 50 次 BOSS',          goal: 50,  val: () => save.bossKills || 0, gold: 5000 },
+  { id: 'perfect', name: '完美防守',     desc: '城堡滿血過關 10 次',           goal: 10,  val: () => save.perfectWins || 0, gold: 3000 },
+  { id: 'fashion', name: '時尚達人',     desc: '收集 10 件造型',               goal: 10,  val: ownedGear, gold: 3000 },
+  { id: 'hard100', name: '破關新星',     desc: '破關模式的破關星星收集 100 顆', goal: 100, val: () => hardStarTotal(), gold: 5000 },
+];
+const achvDone = a => a.val() >= a.goal;
+const achvClaimable = () => ACHIEVEMENTS.filter(a => a.gold && achvDone(a) && !save.achv[a.id]).length;
+function renderAchv() {
+  panel();
+  txt('成就', 150, 74, 40, '#c98a00');
+  rrect(240, 52, 200, 44, 22); fillStroke('#fff3c0', 3); drawCoin(270, 74, 14); txt(String(save.gold), 292, 75, 24, OUT, 'left');
+  const done = ACHIEVEMENTS.filter(achvDone).length;
+  txt(`完成 ${done} / ${ACHIEVEMENTS.length}`, 560, 74, 22, '#7a6a8a');
+  button(1010, 46, 180, 50, '返回', () => { goState('select'); }, { size: 24, color: '#ff8fb8' });
+  ACHIEVEMENTS.forEach((a, i) => {
+    const col = i % 2, row = Math.floor(i / 2), x = 76 + col * 568, y = 108 + row * 70;
+    const v = Math.min(a.val(), a.goal), ok = v >= a.goal, got = !!save.achv[a.id];
+    rrect(x, y, 556, 62, 16); fillStroke(a.item ? (ok ? '#fff3c0' : '#fffaf0') : ok ? '#efffe8' : '#ffffff', 3, a.item ? '#c98a00' : OUT);
+    drawStar(x + 30, y + 31, 15, ok ? '#ffd84d' : '#e0d6e8', OUT, 2.5);
+    txt(a.name, x + 56, y + 20, 19, a.item ? '#c98a00' : OUT, 'left');
+    txt(a.desc, x + 56, y + 44, 14, '#7a6a8a', 'left');
+    // 進度條
+    rrect(x + 270, y + 22, 150, 16, 8); ctx.fillStyle = '#ece4f6'; ctx.fill();
+    if (v > 0) { rrect(x + 270, y + 22, Math.max(16, 150 * v / a.goal), 16, 8); ctx.fillStyle = ok ? '#7be35a' : '#a98bff'; ctx.fill(); }
+    txt(`${v} / ${a.goal}`, x + 345, y + 50, 13, '#7a6a8a');
+    if (a.item) txt(ok ? '已解鎖' : '解鎖造型', x + 488, y + 31, 16, ok ? '#c98a00' : '#9a8fae');
+    else if (got) txt('已領取', x + 488, y + 31, 16, '#7be35a');
+    else if (ok) button(x + 432, y + 12, 112, 38, `領 ${a.gold}`, () => { save.achv[a.id] = true; save.gold += a.gold; writeSave(); SFX.buy(); }, { size: 16, color: '#ffb84d' });
+    else { drawCoin(x + 452, y + 31, 10); txt(String(a.gold), x + 466, y + 32, 15, '#c98a00', 'left'); }
+  });
+  drawToast();
+}
+
 // 城堡工坊：補給品
 function drawItemIcon(id, x, y) {
   ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
@@ -6326,6 +6386,7 @@ function frame(now) {
   else if (state === 'book') renderBook();
   else if (state === 'saves') renderSaves();
   else if (state === 'shop') renderShop();
+  else if (state === 'achv') renderAchv();
   else if (state === 'story') renderStory();
   else renderPlay();
   if (transT > 0) { ctx.fillStyle = `rgba(42,31,61,${transT / 0.35})`; ctx.fillRect(0, 0, W, H); transT -= dt; }
