@@ -5747,6 +5747,25 @@ function drawPause() {
   button(490, 416, 300, 70, '選擇關卡', () => { goState('select'); }, { color: '#a98bff' });
   musicButton(600, 540);
   soundButton(680, 540);
+  drawOutfitCard(860, 140);
+}
+// 暫停時在旁邊顯示目前穿的三件造型和效果
+function drawOutfitCard(x, y) {
+  rrect(x, y, 330, 460, 26); fillStroke('#fff6e8', 5);
+  txt('目前造型', x + 165, y + 40, 28, '#c98a00');
+  let yy = y + 80;
+  for (const slot of ['hat', 'staff', 'owl']) {
+    const it = gearOf(slot);
+    ctx.save();
+    if (slot === 'owl') drawOwl(x + 48, yy + 52, T, 0, 0.9, it);
+    else gearPreview(slot, it, x + 48, yy + 66);
+    ctx.restore();
+    txt(`${GEAR[slot].name}：${it.name}`, x + 96, yy + 16, 19, it.id === 'gold' ? '#c98a00' : OUT, 'left');
+    wrapText(it.bonus, x + 96, yy + 44, 220, 19, 15, '#7a4fe0');
+    yy += 112;
+  }
+  if (goldSet()) txt('★ 傳說套裝：終極魔法多一次', x + 165, y + 430, 17, '#c98a00');
+  else txt('到城堡工坊「造型」可以更換', x + 165, y + 430, 16, '#9a8fae');
 }
 
 // ============================================================
@@ -5960,7 +5979,11 @@ function renderTitle() {
 function renderSelect() {
   drawBg(0); drawClouds(0); drawCastle(1, false, false);
   panel();
+  if (goldSet()) drawGlow(112, 140, 70, '#ffe46b', 0.35 + Math.sin(T * 3) * 0.1);
   drawWizard(112, 186, 0.62, T, 0, '#ffd84d');
+  drawOwl(158, 118, T, 0, 0.5);
+  // 點主角或咕咕：直接打開城堡工坊的造型頁
+  buttons.push({ x: 60, y: 50, w: 112, h: 140, fn: () => { shopTab = 2; goState('shop'); } });
   const lv = heroLv(), sp = spInfo();
   if (save.hardRewards && save.hardRewards[300]) txt('傳說星帽大法師', 170, 74, 26, '#c98a00', 'left'); else txt('維維小法師', 170, 74, 32, OUT, 'left');
   rrect(366, 54, 104, 40, 20); fillStroke('#7a4fe0', 3);
