@@ -862,6 +862,7 @@ const defSave = () => ({
   upgrades: { wall: 0, crystal: 0, spring: 0, owl: 0, thorns: 0, staff: 0 },
   ranks: {}, loadout: [], seen: {}, hardStars: {}, hardRewards: {},
   speed: 1, endlessBest: 0, items: {}, itemOn: {}, skin: 'default', skins: {},
+  staffSkin: 'candy', staffs: {}, owlSkin: 'coco', owls: {}, comboTotal: 0, goldNote: {},
 });
 let save = defSave();
 // 把讀到的存檔（本機或雲端）套用成目前進度；t 是最後存檔時間，用來判斷哪份比較新
@@ -872,6 +873,9 @@ function applySave(s) {
   save.stars = Object.assign({}, s.stars); save.ranks = Object.assign({}, s.ranks); save.seen = Object.assign({}, s.seen);
   save.hardStars = Object.assign({}, s.hardStars); save.hardRewards = Object.assign({}, s.hardRewards);
   save.items = Object.assign({}, s.items); save.itemOn = Object.assign({}, s.itemOn); save.skins = Object.assign({}, s.skins);
+  save.staffs = Object.assign({}, s.staffs); save.owls = Object.assign({}, s.owls); save.goldNote = Object.assign({}, s.goldNote);
+  // 舊存檔：已經拿到彩虹法杖的，直接裝上彩虹杖
+  if (!s.staffSkin && save.hardRewards && save.hardRewards[200]) save.staffSkin = 'rainbow';
   // 別台裝置的版本關卡比較多（例如 100 關）：過關數調成本版最多關，超出的關卡星星不算
   if (save.cleared > MAX_STAGE) save.cleared = MAX_STAGE;
   for (const k of Object.keys(save.stars)) if (+k > MAX_STAGE) delete save.stars[k];
@@ -2109,10 +2113,11 @@ const MASTER_PAL = { boot: '#5a3a2a', robe: '#2f4fa8', trim: '#ffd84d', hair: '#
 const SHADOW_PAL = { boot: '#1a1228', robe: '#2b1f48', trim: '#8a5ae0', hair: '#14102a', skin: '#4a3a6a', eye: '#ff4a6a', blush: 'rgba(160,60,200,.5)', hat: '#1e1438', brim: '#14102a', staff: '#3a2a5a', orb: '#8a3cff' };
 let heroPalKey = null, heroPalCache = null;
 function heroPal() {
-  const rw = save.hardRewards || {}, sk = SKINS.find(k => k.id === save.skin && skinOwned(k.id)) || SKINS[0], key = (rw[200] ? 'r' : '') + sk.id;
+  const sk = gearOf('hat'), st = gearOf('staff'), key = sk.id + '/' + st.id;
   if (key === heroPalKey) return heroPalCache;
   heroPalKey = key; heroPalCache = Object.assign({}, WIZ_PAL);
-  if (rw[200]) {
+  if (st.id !== 'candy') { heroPalCache.staff = st.staff; if (st.orb !== 'rainbow') heroPalCache.orb = st.orb; }
+  if (st.orb === 'rainbow') {
     const g = ctx.createLinearGradient(-13, -85, 13, -59);
     ['#ff6a6a', '#ffb03d', '#ffe46b', '#7be38a', '#62a8ff', '#c9a0ff'].forEach((c, i) => g.addColorStop(i / 5, c));
     heroPalCache.orb = g;
@@ -2176,18 +2181,19 @@ function drawWizard(x, y, s, t, cast, glowColor, pal = heroPal()) {
   circ(16, -34 + br, 7); fillStroke(pal.skin, 3);
   ctx.restore();
 }
-function drawOwl(x, y, t, shoot, s = 1) {
+function drawOwl(x, y, t, shoot, s = 1, op = gearOf('owl')) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineJoin = 'round';
   const hop = shoot > 0 ? -4 : Math.sin(t * 2.5) * 1;
   ctx.translate(0, hop);
   ell(-6, -2, 5, 3); fillStroke('#ffb03d', 2.5); ell(6, -2, 5, 3); fillStroke('#ffb03d', 2.5);
   const flap = shoot > 0 ? 0.8 : 0;
-  ctx.save(); ctx.translate(-16, -24); ctx.rotate(-0.3 - flap); ell(0, 6, 7, 13); fillStroke('#8a5a3a', 3); ctx.restore();
-  ctx.save(); ctx.translate(16, -24); ctx.rotate(0.3 + flap); ell(0, 6, 7, 13); fillStroke('#8a5a3a', 3); ctx.restore();
-  ell(0, -22, 18, 21); fillStroke('#a8764a', 3.5);
-  ell(0, -15, 11, 12); ctx.fillStyle = '#f2dcc0'; ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-15, -36); ctx.lineTo(-14, -48); ctx.lineTo(-6, -40); ctx.closePath(); fillStroke('#a8764a', 3);
-  ctx.beginPath(); ctx.moveTo(15, -36); ctx.lineTo(14, -48); ctx.lineTo(6, -40); ctx.closePath(); fillStroke('#a8764a', 3);
+  ctx.save(); ctx.translate(-16, -24); ctx.rotate(-0.3 - flap); ell(0, 6, 7, 13); fillStroke(op.wing, 3); ctx.restore();
+  ctx.save(); ctx.translate(16, -24); ctx.rotate(0.3 + flap); ell(0, 6, 7, 13); fillStroke(op.wing, 3); ctx.restore();
+  if (op.id === 'gold') drawGlow(0, -22, 36, '#ffe46b', 0.5);
+  ell(0, -22, 18, 21); fillStroke(op.body, 3.5);
+  ell(0, -15, 11, 12); ctx.fillStyle = op.belly; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-15, -36); ctx.lineTo(-14, -48); ctx.lineTo(-6, -40); ctx.closePath(); fillStroke(op.body, 3);
+  ctx.beginPath(); ctx.moveTo(15, -36); ctx.lineTo(14, -48); ctx.lineTo(6, -40); ctx.closePath(); fillStroke(op.body, 3);
   circ(-7, -28, 7.5); fillStroke('#fff', 2.5); circ(7, -28, 7.5); fillStroke('#fff', 2.5);
   if ((t % 5) > 4.85) { ctx.fillStyle = OUT; ctx.fillRect(-11, -29, 8, 2.5); ctx.fillRect(3, -29, 8, 2.5); }
   else { ctx.fillStyle = OUT; circ(-6, -28, 3.6); ctx.fill(); circ(8, -28, 3.6); ctx.fill(); }
@@ -3212,20 +3218,69 @@ const HARD_GOLD = 1.5;   // 破關模式：打倒敵人和過關獎勵的金幣 
 // 破關星星的里程碑獎勵（達成時自動領取，只有金幣和外觀，不會讓主角變強）
 const HARD_REWARDS = [
   { need: 100, name: '20000 金幣', gold: 20000 },
-  { need: 200, name: '彩虹法杖（法杖寶珠變成彩虹色）' },
-  { need: 300, name: '傳說金色星帽＋稱號「傳說星帽大法師」' },
+  { need: 200, name: '彩虹杖（魔法組合技傷害 +25%）' },
+  { need: 300, name: '傳說金星帽（所有魔法傷害 +10%）＋稱號「傳說星帽大法師」' },
 ];
 // 城堡工坊的造型（星帽顏色）
+// 每件造型都有附加效果（fx），星帽、法杖、貓頭鷹各裝一件，效果可以疊加
 const SKINS = [
-  { id: 'default', name: '經典紫',   hat: '#7a4fe0', brim: '#6a3fd0', price: 0 },
-  { id: 'pink',    name: '草莓粉',   hat: '#ff8fb8', brim: '#e86a9a', price: 4000 },
-  { id: 'mint',    name: '薄荷綠',   hat: '#5ac8a0', brim: '#3fae86', price: 4000 },
-  { id: 'sky',     name: '天空藍',   hat: '#62a8ff', brim: '#3f86e0', price: 6000 },
-  { id: 'fire',    name: '火焰紅',   hat: '#e8484f', brim: '#c0303a', price: 6000 },
-  { id: 'night',   name: '星夜黑',   hat: '#2a2450', brim: '#1a1638', trim: '#7af0ff', price: 10000 },
-  { id: 'gold',    name: '傳說金',   hat: '#ffd84d', brim: '#e8b020', trim: '#ff8fc8', reward: 300 },
+  { id: 'default', name: '經典紫', hat: '#7a4fe0', brim: '#6a3fd0', price: 0, bonus: '沒有附加效果', fx: {} },
+  { id: 'fire',    name: '火焰紅', hat: '#e8484f', brim: '#c0303a', price: 6000, bonus: '火系傷害 +12%', fx: { fire: 0.12 } },
+  { id: 'sky',     name: '天空藍', hat: '#62a8ff', brim: '#3f86e0', price: 6000, bonus: '雷系傷害 +12%', fx: { shock: 0.12 } },
+  { id: 'mint',    name: '薄荷綠', hat: '#5ac8a0', brim: '#3fae86', price: 4000, bonus: '冰系傷害 +12%，冰凍 +0.3 秒', fx: { ice: 0.12, frz: 0.3 } },
+  { id: 'pink',    name: '草莓粉', hat: '#ff8fb8', brim: '#e86a9a', price: 4000, bonus: '治療效果 +20%', fx: { heal: 0.2 } },
+  { id: 'night',   name: '星夜黑', hat: '#2a2450', brim: '#1a1638', trim: '#7af0ff', price: 10000, bonus: '星系傷害 +12%', fx: { star: 0.12 } },
+  { id: 'gold',    name: '傳說金', hat: '#ffd84d', brim: '#e8b020', trim: '#ff8fc8', unlock: '破關星星 300 顆', bonus: '所有魔法傷害 +10%', fx: { all: 0.1 } },
 ];
-const skinOwned = id => id === 'default' || !!(save.skins && save.skins[id]) || (id === 'gold' && save.hardRewards && save.hardRewards[300]);
+const STAFFS = [
+  { id: 'candy',   name: '棒棒糖杖', staff: '#ff8fc8', orb: '#ffd0e8', price: 0, bonus: '沒有附加效果', fx: {} },
+  { id: 'ocean',   name: '海洋杖',   staff: '#3f86e0', orb: '#9fe6ff', price: 5000, bonus: '水系傷害 +12%，濕透 +2 秒', fx: { water: 0.12, wet: 2 } },
+  { id: 'forest',  name: '森林杖',   staff: '#7a5a32', orb: '#7be35a', price: 5000, bonus: '毒系傷害 +15%，中毒 +3 秒', fx: { poison: 0.15, psnT: 3 } },
+  { id: 'moon',    name: '月光杖',   staff: '#a8a8c8', orb: '#fff6c0', price: 8000, bonus: '魔力回復 +10%', fx: { regen: 0.1 } },
+  { id: 'clock',   name: '時鐘杖',   staff: '#a8703f', orb: '#ffd27a', price: 8000, bonus: '所有魔法冷卻 −8%', fx: { cd: 0.08 } },
+  { id: 'rainbow', name: '彩虹杖',   staff: '#ff8fc8', orb: 'rainbow', unlock: '破關星星 200 顆', bonus: '魔法組合技傷害 +25%', fx: { combo: 0.25 } },
+  { id: 'gold',    name: '傳說金杖', staff: '#e8b020', orb: '#fff3a8', unlock: '無盡模式撐到第 30 波', bonus: '終極魔法傷害 +30%，魔力上限 +15%', fx: { ult: 0.3, mp: 0.15 } },
+];
+const OWLS = [
+  { id: 'coco',   name: '咕咕',       body: '#a8764a', wing: '#8a5a3a', belly: '#f2dcc0', price: 0, bonus: '沒有附加效果', fx: {} },
+  { id: 'snow',   name: '雪白貓頭鷹', body: '#f4f4fa', wing: '#d8dce8', belly: '#ffffff', price: 4000, bonus: '城牆耐久 +8%', fx: { wall: 0.08 } },
+  { id: 'cocoa',  name: '可可貓頭鷹', body: '#6a3f28', wing: '#4a2a1a', belly: '#e8c8a0', price: 4000, bonus: '打倒敵人的金幣 +10%', fx: { gold: 0.1 } },
+  { id: 'flame',  name: '火焰貓頭鷹', body: '#ff7a3d', wing: '#e8484f', belly: '#ffe36b', price: 6000, bonus: '咕咕改射火羽毛（算火系，能觸發碎冰、毒爆）', fx: { owlFire: 1 } },
+  { id: 'night',  name: '夜梟',       body: '#3a3060', wing: '#2a2048', belly: '#8a7ac8', price: 8000, bonus: '咕咕射羽毛速度 +30%', fx: { owlSpd: 0.3 } },
+  { id: 'gold',   name: '傳說金貓頭鷹', body: '#ffd84d', wing: '#e8b020', belly: '#fff6c0', unlock: '累計觸發 500 次組合技', bonus: '金幣 +20%，城牆每秒回復 0.3%', fx: { gold: 0.2, castleRegen: 0.003 } },
+];
+const GEAR = {
+  hat:   { list: SKINS,  key: 'skin',      own: 'skins',  def: 'default', name: '星帽' },
+  staff: { list: STAFFS, key: 'staffSkin', own: 'staffs', def: 'candy',   name: '法杖' },
+  owl:   { list: OWLS,   key: 'owlSkin',   own: 'owls',   def: 'coco',    name: '貓頭鷹' },
+};
+// 金色造型的取得條件
+const GOLD_COND = {
+  hat:   () => !!(save.hardRewards && save.hardRewards[300]),
+  staff: () => (save.endlessBest || 0) >= 30,
+  owl:   () => (save.comboTotal || 0) >= 500,
+};
+function gearOwned(slot, id) {
+  const g = GEAR[slot];
+  if (id === g.def) return true;
+  if (save[g.own] && save[g.own][id]) return true;
+  if (id === 'gold') return GOLD_COND[slot]();
+  if (slot === 'staff' && id === 'rainbow') return !!(save.hardRewards && save.hardRewards[200]);
+  return false;
+}
+const skinOwned = id => gearOwned('hat', id);
+function gearOf(slot) { const g = GEAR[slot]; return g.list.find(k => k.id === save[g.key] && gearOwned(slot, k.id)) || g.list[0]; }
+const goldSet = () => gearOf('hat').id === 'gold' && gearOf('staff').id === 'gold' && gearOf('owl').id === 'gold';
+// 目前裝備的造型加起來的效果
+function gearBonus() {
+  const b = { fire: 0, shock: 0, ice: 0, star: 0, water: 0, poison: 0, all: 0, heal: 0, frz: 0, wet: 0, psnT: 0, regen: 0, cd: 0, combo: 0, ult: 0, mp: 0, wall: 0, gold: 0, owlFire: 0, owlSpd: 0, castleRegen: 0, set: false };
+  for (const slot of ['hat', 'staff', 'owl']) for (const [k, v] of Object.entries(gearOf(slot).fx)) b[k] += v;
+  b.set = goldSet();
+  return b;
+}
+// 魔法屬於哪一系（造型加成用）
+const ELEM = { fire: 'fire', flame: 'fire', meteor: 'fire', dragon: 'fire', phoenix: 'fire', bolt: 'shock', trident: 'shock', ice: 'ice', blizzard: 'ice',
+  star: 'star', missile: 'star', comet: 'star', river: 'star', wave: 'water', whale: 'water', bubble: 'water', kcall: 'water', poison: 'poison', toxic: 'poison' };
 // 城堡工坊的補給品：開關打開時，每次開始一關自動用掉 1 個
 const ITEMS = [
   { id: 'shield', name: '守護卷軸', price: 300,  desc: '開場時城牆自帶 40% 耐久的護盾（30 秒）' },
@@ -3238,6 +3293,12 @@ const ENDLESS_POOL = ['bandit', 'archer', 'shield', 'bomber', 'wolf', 'bat', 'sh
   'ghost', 'knight', 'witch', 'sprout', 'firefly', 'flower', 'treant', 'crab', 'jelly', 'shark', 'conch',
   'gearspider', 'windup', 'cannonbot', 'clockmage', 'sheep', 'mknight', 'moth', 'giantz'];
 const hardStarTotal = () => Object.values(save.hardStars || {}).reduce((a, b) => a + b, 0);
+// 傳說金杖、傳說金貓頭鷹達成條件時通知一次
+function goldUnlocks() {
+  const got = [];
+  for (const slot of ['staff', 'owl']) if (!save.goldNote[slot] && GOLD_COND[slot]()) { save.goldNote[slot] = true; got.push(GEAR[slot].list.find(k => k.id === 'gold')); }
+  return got;
+}
 function claimHardRewards() {
   const got = [], total = hardStarTotal();
   for (const r of HARD_REWARDS) {
@@ -3245,6 +3306,7 @@ function claimHardRewards() {
     save.hardRewards[r.need] = true;
     if (r.gold) save.gold += r.gold;
     if (r.need === 300) { save.skins.gold = true; save.skin = 'gold'; }
+    if (r.need === 200) { save.staffs.rainbow = true; save.staffSkin = 'rainbow'; }
     got.push(r);
   }
   return got;
@@ -3314,6 +3376,13 @@ function startLevel(n, endless) {
     ult2Used: false, tents: [], mecha: null, angel: null, rivers: [], hourglass: 0, hourMax: 8, gearT: 0, cdSlow: 0, sleepCd: 0,
   };
   for (const s of SPELLS) G.cds[s.id] = 0;
+  // 造型的附加效果
+  const gb = G.bon = gearBonus();
+  G.castleMax = G.castleHp = Math.round(G.castleMax * (1 + gb.wall));
+  G.mpMax = G.mp = Math.round(G.mpMax * (1 + gb.mp));
+  G.mpRegen *= 1 + gb.regen;
+  G.goldMul *= 1 + gb.gold;
+  G.ultExtra = gb.set ? { starfall: 1, miracle: 1 } : {};
   if (endless) { G.baseHp = G.hpMul; G.baseDmg = G.dmgMul; }
   useItems();
   P.down = false;
@@ -3511,25 +3580,26 @@ function damage(e, amt, kind) {
   if (d.heavy && kind === 'flame') amt *= 2;
   if (e.wet > 0 && SHOCK_KIND[kind]) amt *= 1.5;
   // ---------- 魔法組合技 ----------
+  let combo = false;
   if (!DOT[kind]) {
     // 碎冰：被冰凍的敵人遭到火系攻擊，冰塊碎裂、傷害加倍（凍結也會解除）
     if (e.frz > 0 && FIRE_KIND[kind]) {
-      amt *= 2; e.frz = 0; e.stun = 0;
+      amt *= 2; e.frz = 0; e.stun = 0; combo = true;
       comboFx(e, '碎冰！×2', '#bff0ff', ['#d9f6ff', '#ffffff', '#62cfff']);
     }
     // 夢中驚雷：睡著的敵人被雷電打中，必定暴擊（共 2.5 倍）並被嚇醒
     else if (e.sleep > 0 && SHOCK_KIND[kind]) {
-      amt *= 2.5 / 1.3; e.sleep = 0;
+      amt *= 2.5 / 1.3; e.sleep = 0; combo = true;
       comboFx(e, '夢中驚雷！暴擊', '#fff36b', ['#fff36b', '#c9b8ff', '#ffffff']);
     }
     // 急凍：濕透的敵人被冰系打中，直接凍住 2 秒（BOSS、重型敵人除外）
     if (e.wet > 0 && kind === 'ice' && !d.boss && !d.heavy) {
-      e.wet = 0; e.stun = Math.max(e.stun, 2); e.frz = e.stun;
+      e.wet = 0; e.stun = Math.max(e.stun, 2) + (G.bon ? G.bon.frz : 0); e.frz = e.stun;
       comboFx(e, '急凍！', '#a8ecff', ['#bff0ff', '#4fb8ff', '#ffffff']);
     }
     // 毒爆：中毒的敵人被火系打中，毒氣爆炸，波及周圍的敵人
     if (e.psn > 0 && FIRE_KIND[kind]) {
-      const blast = e.psnDps * Math.max(1, e.psn) * 0.8;
+      const blast = e.psnDps * Math.max(1, e.psn) * 0.8 * (1 + (G.bon ? G.bon.combo : 0));
       e.psn = 0; e.psnDps = 0;
       comboFx(e, '毒爆！', '#d9a8ff', ['#b77ae0', '#7be35a', '#ffffff']);
       G.fx.push({ type: 'ring', x: e.x, y: cy(e), r: 110, life: 0.4, max: 0.4, color: '#b77ae0' });
@@ -3538,6 +3608,8 @@ function damage(e, amt, kind) {
     }
   }
   if (e.mark > 0) amt *= e.markAmp;
+  // 造型加成：屬性、全部魔法、終極魔法、組合技
+  if (G.bon) { const el = ELEM[kind]; amt *= 1 + G.bon.all + (el ? G.bon[el] : 0) + (kind === 'star' ? G.bon.ult : 0) + (combo ? G.bon.combo : 0); }
   e.hp -= amt; e.flash = 0.1;
   if (!d.boss && !d.heavy && !DOT[kind]) e.kb = Math.min(12, e.kb + 5);
   if (!DOT[kind]) addText(Math.max(1, Math.round(amt)), e.x + (Math.random() - 0.5) * 20, e.y - d.h, DMG_COLOR[kind] || '#fff', d.boss ? 30 : 24);
@@ -3547,6 +3619,7 @@ function comboFx(e, label, color, colors) {
   addText(label, e.x, e.y - ENEMY[e.type].h - 40, color, 26);
   burst(e.x, cy(e), 14, colors, 260, 100, 7, 0.5);
   G.combos = (G.combos || 0) + 1;
+  save.comboTotal = (save.comboTotal || 0) + 1;
 }
 function wakeGiant(e) {
   if (e.awake) return;
@@ -3628,7 +3701,14 @@ function useSpell(id, x, y, silent, free, cloneMul) {
   const copy = cloneMul != null;
   if (!free && !copy) {
     if (!learned(id)) return false;
-    if (sp.type === 'ult') { if (id === 'miracle' ? G.ult2Used : G.ultUsed) { if (!silent) msg('每關只能用一次'); return false; } }
+    if (sp.type === 'ult') {
+      const uk = id === 'miracle' ? 'ult2Used' : 'ultUsed';
+      if (G[uk]) {
+        // 傳說金色套裝：終極魔法每關多一次
+        if (G.ultExtra && G.ultExtra[id] > 0) { G.ultExtra[id]--; G[uk] = false; addText('傳說套裝：再一次！', 640, 260, '#ffd84d', 28); }
+        else { if (!silent) msg('每關只能用一次'); return false; }
+      }
+    }
     else if (!G.loadout.includes(id)) return false;
     if (G.cds[id] > 0) return false;
   }
@@ -3647,7 +3727,7 @@ function useSpell(id, x, y, silent, free, cloneMul) {
     if (!pool.length) { if (!silent) msg('沒有目標'); return false; }
   }
   const r = rankOf(id), mul = G.power * (1 + BAL.rankBonus * (r - 1)) * (copy ? cloneMul : 1), dmg = sp.dmg * mul;
-  G.mp -= cost; if (!free && !copy) G.cds[id] = sp.cd;
+  G.mp -= cost; if (!free && !copy) G.cds[id] = sp.cd * (1 - (G.bon ? G.bon.cd : 0));
   if (!copy) { G.castAnim = 0.28; G.castColor = sp.color; }
   const tip = copy ? { x: CLONE_POS.x + 44, y: CLONE_POS.y - 100 } : staffTip();
   // 影子分身在場時，指定目標魔法會被它跟著再放一次
@@ -3675,7 +3755,7 @@ function useSpell(id, x, y, silent, free, cloneMul) {
       SFX.fire(); break;
     case 'heal': {
       const amt = Math.round(G.castleMax * 0.15 * (1 + 0.2 * (r - 1)));
-      G.castleHp = Math.min(G.castleMax, G.castleHp + amt);
+      G.castleHp = Math.min(G.castleMax, G.castleHp + amt * (1 + G.bon.heal));
       addText('+' + amt, 140, 420, '#7be38a', 32);
       for (let i = 0; i < 16; i++) G.fx.push({ type: 'p', x: 30 + Math.random() * 220, y: 600 - Math.random() * 220, vx: 0, vy: -60, g: -40, size: 6, color: i % 2 ? '#7be38a' : '#ffffff', life: 0.9, max: 0.9 });
       SFX.heal(); break;
@@ -3685,7 +3765,7 @@ function useSpell(id, x, y, silent, free, cloneMul) {
       for (const e of G.enemies) {
         if (e.dead || Math.hypot(e.x - x, cy(e) - y) > R + ENEMY[e.type].r) continue;
         damage(e, dmg, 'ice');
-        if (!e.dead) { const ft = 1.6 + 0.3 * (r - 1); applyStun(e, ft); if (e.stun > 0) e.frz = e.stun; }
+        if (!e.dead) { const ft = 1.6 + 0.3 * (r - 1) + G.bon.frz; applyStun(e, ft); if (e.stun > 0) e.frz = e.stun; }
       }
       G.fx.push({ type: 'ring', x, y, r: R, life: 0.4, max: 0.4, color: '#9fe6ff' });
       burst(x, y, 22, ['#ffffff', '#bff0ff', '#62cfff'], 320, 100, 6, 0.6);
@@ -3798,7 +3878,7 @@ function useSpell(id, x, y, silent, free, cloneMul) {
     }
     case 'phoenix': {
       const amt = Math.round(G.castleMax * 0.05 * (1 + 0.2 * (r - 1)));
-      G.castleHp = Math.min(G.castleMax, G.castleHp + amt);
+      G.castleHp = Math.min(G.castleMax, G.castleHp + amt * (1 + G.bon.heal));
       addText('+' + amt, 140, 420, '#ffb03d', 30);
       G.phoenix = { x: WALL_X - 60, t: 0, dmg, hit: new Set() };
       SFX.star(); break;
@@ -3859,7 +3939,7 @@ function useSpell(id, x, y, silent, free, cloneMul) {
       const R = 110;
       for (const e of G.enemies) {
         if (e.dead || e.charm > 0 || Math.hypot(e.x - x, cy(e) - y) > R + ENEMY[e.type].r) continue;
-        e.psn = 6; e.psnDps = Math.max(e.psnDps, dmg);
+        e.psn = 6 + G.bon.psnT; e.psnDps = Math.max(e.psnDps, dmg);
       }
       G.fx.push({ type: 'ring', x, y, r: R, life: 0.4, max: 0.4, color: '#b77ae0' });
       for (let i = 0; i < 18; i++) G.fx.push({ type: 'p', x: x + (Math.random() - 0.5) * 160, y: y + (Math.random() - 0.5) * 120, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 40, g: 0, size: 9, color: i % 3 ? '#b77ae0' : '#d9b8ff', life: 1, max: 1 });
@@ -3984,7 +4064,7 @@ function useSpell(id, x, y, silent, free, cloneMul) {
       SFX.holy(); break;
     case 'miracle': {
       G.ult2Used = true;
-      const m = G.power * (1 + BAL.rankBonus * (r - 1));
+      const m = G.power * (1 + BAL.rankBonus * (r - 1)) * (1 + (G.bon ? G.bon.ult : 0));
       G.ally = { t: 8, x: -140, y: 240, atk: 0.6, dmg: SPELL.dragon.dmg * m, age: 0, swing: 0, calm: true };
       G.moen = { t: 8, x: WALL_X + 40, y: 400, atk: 0.5, age: 0, swing: 0, calm: true, mirror: 0, dmg: 45 * m };
       G.clone = { t: 8, max: 8, pow: 0.8, age: 0, cast: 0 };
@@ -4120,6 +4200,7 @@ function update(dt) {
   if (G.hourglass > 0) G.hourglass -= dt;
   G.sleepCd -= dt;
   G.mp = Math.min(G.mpMax, G.mp + G.mpRegen * (surge ? 1.5 : 1) * dt);
+  if (G.bon && G.bon.castleRegen && G.castleHp > 0) G.castleHp = Math.min(G.castleMax, G.castleHp + G.castleMax * G.bon.castleRegen * dt);
   if (G.potion && G.mp < 20) { G.potion = false; G.mp = G.mpMax; addText('魔力藥水！魔力回滿', WIZ.x + 120, WIZ.y - 200, '#7ad7ff', 28); SFX.surge(); }
   const cdk = (surge ? 2 : 1) * (G.gearT > 0 ? 2 : 1) * (G.cdSlow > 0 ? 0.5 : 1);
   for (const k in G.cds) if (G.cds[k] > 0) G.cds[k] = Math.max(0, G.cds[k] - dt * cdk);
@@ -4660,7 +4741,7 @@ function updateMagic(dt) {
   if (G.bless) {
     const b = G.bless;
     b.t -= dt; b.leaf -= dt;
-    G.castleHp = Math.min(G.castleMax, G.castleHp + G.castleMax * b.rate * dt);
+    G.castleHp = Math.min(G.castleMax, G.castleHp + G.castleMax * b.rate * dt * (1 + G.bon.heal));
     if (b.leaf <= 0 && G.fx.length < 380) { b.leaf = 0.15; G.fx.push({ type: 'p', x: 30 + Math.random() * 220, y: 380 + Math.random() * 220, vx: 20, vy: -50, g: -20, size: 6, color: Math.random() < 0.5 ? '#7be38a' : '#ffffff', life: 0.9, max: 0.9 }); }
     if (b.t <= 0) G.bless = null;
   }
@@ -4672,7 +4753,7 @@ function updateMagic(dt) {
       if (e.dead || d.air || e.charm > 0 || w.hit.has(e.id) || Math.abs(e.x - w.x) > 70) continue;
       w.hit.add(e.id);
       damage(e, w.dmg, 'wave');
-      e.wet = 6;
+      e.wet = 6 + G.bon.wet;
       if (!e.dead && !d.boss && e.type !== 'tentacle') e.x = Math.max(e.x, Math.min(W - 10, e.x + w.push * (d.heavy ? 0.4 : 1)));
     }
     if (G.fx.length < 380) G.fx.push({ type: 'p', x: w.x + 20, y: 560 + Math.random() * 50, vx: 220, vy: -160, g: 600, size: 7, color: Math.random() < 0.5 ? '#bfe8ff' : '#ffffff', life: 0.5, max: 0.5 });
@@ -4687,7 +4768,7 @@ function updateMagic(dt) {
       for (const e of G.enemies) {
         if (e.dead || e.charm > 0 || Math.abs(e.x - w.x) > w.R + ENEMY[e.type].r * 0.5) continue;
         damage(e, w.dmg, 'whale');
-        if (!e.dead) { applyStun(e, 1.5); e.wet = 6; }
+        if (!e.dead) { applyStun(e, 1.5); e.wet = 6 + G.bon.wet; }
       }
       G.fx.push({ type: 'ring', x: w.x, y: 540, r: w.R, life: 0.5, max: 0.5, color: '#62a8ff' });
       burst(w.x, 600, 36, ['#bfe8ff', '#ffffff', '#4fb8ff'], 480, 700, 9, 0.8);
@@ -4795,7 +4876,7 @@ function updateMagic(dt) {
       const hits = G.enemies.filter(e => foe(e) && Math.abs(e.x - k.x) < 110);
       if (hits.length) {
         k.atk = 1.3; k.swing = 0.4;
-        for (const e of hits) { damage(e, k.dmg, 'kcall'); if (!e.dead) e.wet = Math.max(e.wet, 4); }
+        for (const e of hits) { damage(e, k.dmg, 'kcall'); if (!e.dead) e.wet = Math.max(e.wet, 4 + G.bon.wet); }
         burst(k.x, 520, 8, ['#ff8fd0', '#ffffff', '#4fb8ff'], 200, 300, 6, 0.4);
         G.shake = Math.max(G.shake, 3); SFX.boom();
       } else k.atk = 0.2;
@@ -4999,8 +5080,8 @@ function updateMagic(dt) {
       let tgt = null;
       for (const e of G.enemies) if (foe(e) && e.x < W - 20 && (!tgt || e.x < tgt.x)) tgt = e;
       if (tgt) {
-        G.owlT = owlIv(G.owlLv); G.owlAnim = 0.25;
-        G.feathers.push({ x: OWL.x + 14, y: OWL.y - 34, id: tgt.id, dmg: owlDmg(G.owlLv), life: 3 });
+        G.owlT = owlIv(G.owlLv) / (1 + G.bon.owlSpd); G.owlAnim = 0.25;
+        G.feathers.push({ x: OWL.x + 14, y: OWL.y - 34, id: tgt.id, dmg: owlDmg(G.owlLv), life: 3, kind: G.bon.owlFire ? 'fire' : undefined });
       } else G.owlT = 0.2;
     }
   }
@@ -5041,6 +5122,7 @@ function finish(win) {
     const done = G.wave - 1, best = save.endlessBest || 0;
     G.result = { gold: G.gold, bonus: 0, wave: G.wave, done, newBest: done > best, best: Math.max(best, done) };
     save.endlessBest = Math.max(best, done);
+    G.result.goldGot = goldUnlocks();
     save.gold += G.gold;
     writeSave(); SFX.lose();
     return;
@@ -5054,6 +5136,7 @@ function finish(win) {
     res.bonus = Math.round((20 + 5 * G.stage) * (first ? 2 : 1) * (G.hardMul > 1 ? HARD_GOLD : 1));
     if (first) save.cleared = G.stage;
     save.stars[G.stage] = Math.max(save.stars[G.stage] || 0, G.stars);
+    res.goldGot = goldUnlocks();
     // 破關模式另外記一組星星
     if (G.hardMul > 1) {
       res.hardNew = G.stars > (save.hardStars[G.stage] || 0); save.hardStars[G.stage] = Math.max(save.hardStars[G.stage] || 0, G.stars);
@@ -5374,6 +5457,7 @@ function drawMagicLayer() {
     if (f.kind === 'moen') { drawGlow(f.x, f.y, 18, '#c9a0ff', 0.9); drawStar(f.x, f.y, 9, '#efe4ff', '#7a4fe0', 2); continue; }
     if (f.kind === 'turret') { drawGlow(f.x, f.y, 14, '#ff8fc8', 0.9); drawStar(f.x, f.y, 7, '#ffe0f2', OUT, 1.5); continue; }
     if (f.kind === 'mirror') { drawGlow(f.x, f.y, 22, '#bfe8ff', 0.9); drawStar(f.x, f.y, 10, '#ffffff', '#4fa0d0', 2); continue; }
+    if (f.kind === 'fire') { drawGlow(f.x, f.y, 20, '#ff9a3d', 0.9); ctx.save(); ctx.translate(f.x, f.y); ell(0, 0, 12, 5); fillStroke('#ffb03d', 2, '#e8484f'); ctx.restore(); continue; }
     if (f.kind === 'angel') { drawGlow(f.x, f.y, 20, '#fff3a8', 0.9); ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang || 0); ell(0, 0, 14, 5); fillStroke('#ffffff', 2, '#e0c060'); ctx.restore(); continue; }
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang || 0);
     ell(0, 0, 12, 4); fillStroke('#f2dcc0', 2);
@@ -5725,6 +5809,7 @@ function drawResult() {
     txt(`撐到第 ${R.wave} 波（完成 ${R.done} 波）`, 640, 220, 32, OUT);
     if (R.newBest) txt('新紀錄！', 640, 268, 30, '#e8484f', 'center', 6);
     txt(`最高紀錄：${R.best} 波`, 640, 316, 24, '#7a6a8a');
+    (R.goldGot || []).forEach((gu, i) => txt(`解鎖${gu.name}！`, 640, 350 + i * 28, 22, '#c98a00'));
     drawWizard(640, 470, 1.1, T, 0, '#ffd84d');
     drawCoin(560, 512, 13); txt(`獲得 ${R.gold} 金幣`, 580, 513, 22, '#c98a00', 'left');
     button(360, 560, 170, 64, '城堡工坊', () => { goState('shop'); }, { size: 22, color: '#ff8a3d' });
@@ -5744,6 +5829,7 @@ function drawResult() {
     let y = 356;
     if (G.hardMul > 1) { txt('破關模式：金幣 ×1.5' + (R.hardNew ? '　破關星星更新！' : ''), 640, y + 4, 20, '#e8484f'); y += 30; }
     for (const rw of R.rewards || []) { txt(`破關星星 ${rw.need} 顆達成！獲得：${rw.name}`, 640, y + 4, 20, '#c98a00'); y += 30; }
+    for (const gu of R.goldGot || []) { txt(`解鎖${gu.name}！到城堡工坊「造型」換上吧`, 640, y + 4, 20, '#c98a00'); y += 30; }
     if (R.levelUp || R.spGain > 0) {
       const lines = (R.levelUp ? 1 : 0) + R.learned.length + (R.newSlot ? 1 : 0) + (R.spGain > 0 ? 1 : 0);
       rrect(380, y, 520, 22 + lines * 34, 20); fillStroke('#efe4ff', 3, '#a98bff');
@@ -5791,6 +5877,7 @@ function renderPlay() {
     ctx.restore();
   }
   if (G.surge > 0) drawGlow(WIZ.x, WIZ.y - 70, 100, '#7ad7ff', 0.35 + Math.sin(T * 8) * 0.12);
+  if (G.bon && G.bon.set) drawGlow(WIZ.x, WIZ.y - 80, 110, '#ffe46b', 0.35 + Math.sin(T * 3) * 0.1);   // 傳說金色套裝的光芒
   drawWizard(WIZ.x, WIZ.y, 1, T, G.castAnim, SPELL[G.sel].color);
   if (G.barrier > 0) {
     ctx.globalAlpha = 0.18 + Math.sin(T * 5) * 0.05; ctx.fillStyle = '#c9a8ff';
@@ -6108,18 +6195,44 @@ function renderItems() {
   });
   txt('「使用中」的補給品，每次開始一關（含無盡模式）會自動用掉 1 個。', 640, 500, 20, '#7a6a8a');
 }
-// 城堡工坊：星帽造型
+// 城堡工坊：造型（星帽、法杖、貓頭鷹，每件都有附加效果）
+let gearTab = 'hat';
+function gearPreview(slot, it, x, y) {
+  if (slot === 'owl') { drawOwl(x, y - 6, T, 0, 1.6, it); return; }
+  const pal = Object.assign({}, slot === 'hat' ? heroPal() : WIZ_PAL);
+  if (slot === 'hat') Object.assign(pal, { hat: it.hat, brim: it.brim }, it.trim ? { trim: it.trim } : {});
+  else {
+    Object.assign(pal, { hat: gearOf('hat').hat, brim: gearOf('hat').brim, staff: it.staff });
+    if (it.orb === 'rainbow') { const g = ctx.createLinearGradient(-13, -85, 13, -59); ['#ff6a6a', '#ffb03d', '#ffe46b', '#7be35a', '#62a8ff', '#c9a0ff'].forEach((c, i) => g.addColorStop(i / 5, c)); pal.orb = g; }
+    else pal.orb = it.orb;
+  }
+  drawWizard(x, y, 0.52, T, 0, '#ffd84d', pal);
+}
 function renderSkins() {
-  SKINS.forEach((sk, i) => {
-    const x = 90 + (i % 4) * 280, y = 112 + Math.floor(i / 4) * 236, own = skinOwned(sk.id), cur = save.skin === sk.id || (!skinOwned(save.skin) && sk.id === 'default');
+  Object.keys(GEAR).forEach((slot, i) => button(90 + i * 150, 112, 140, 44, GEAR[slot].name, () => { gearTab = slot; }, { size: 20, color: gearTab === slot ? '#ff8a3d' : '#c9bfd3' }));
+  if (goldSet()) txt('★ 傳說金色套裝：終極魔法每關可以多用一次！', 1190, 134, 18, '#c98a00', 'right');
+  const g = GEAR[gearTab];
+  g.list.forEach((it, i) => {
+    const x = 90 + (i % 4) * 280, y = 170 + Math.floor(i / 4) * 236, own = gearOwned(gearTab, it.id), cur = gearOf(gearTab).id === it.id;
     rrect(x, y, 260, 222, 20); fillStroke(cur ? '#fff3c0' : '#ffffff', cur ? 5 : 3, cur ? '#c98a00' : OUT);
-    drawWizard(x + 130, y + 148, 0.78, T, 0, '#ffd84d', Object.assign({}, WIZ_PAL, { hat: sk.hat, brim: sk.brim }, sk.trim ? { trim: sk.trim } : {}));
-    txt(sk.name, x + 130, y + 168, 22, OUT);
-    if (cur) txt('使用中', x + 130, y + 202, 20, '#c98a00');
-    else if (own) button(x + 50, y + 180, 160, 36, '換上', () => { save.skin = sk.id; writeSave(); SFX.buy(); }, { size: 18, color: '#7be35a' });
-    else if (sk.reward) txt(`破關星星 ${sk.reward} 顆解鎖`, x + 130, y + 202, 17, '#9a8fae');
-    else button(x + 40, y + 180, 180, 36, `${sk.price} 金幣`, () => { save.gold -= sk.price; save.skins[sk.id] = true; save.skin = sk.id; writeSave(); SFX.buy(); }, { size: 18, color: '#ffb84d', disabled: save.gold < sk.price });
+    gearPreview(gearTab, it, x + 130, y + 104);
+    txt(it.name, x + 130, y + 124, 20, it.id === 'gold' ? '#c98a00' : OUT);
+    wrapText(it.bonus, x + 14, y + 148, 232, 18, 14, '#7a4fe0');
+    if (cur) txt('使用中', x + 130, y + 204, 18, '#c98a00');
+    else if (own) button(x + 60, y + 186, 140, 30, '換上', () => { save[g.key] = it.id; writeSave(); SFX.buy(); }, { size: 16, color: '#7be35a' });
+    else if (it.unlock) txt(it.unlock + '解鎖', x + 130, y + 204, 14, '#9a8fae');
+    else button(x + 50, y + 186, 160, 30, `${it.price} 金幣`, () => { save.gold -= it.price; save[g.own][it.id] = true; save[g.key] = it.id; writeSave(); SFX.buy(); }, { size: 16, color: '#ffb84d', disabled: save.gold < it.price });
   });
+  // 目前全部加成
+  const b = gearBonus(), parts = [];
+  const NAMES = { fire: '火系', shock: '雷系', ice: '冰系', star: '星系', water: '水系', poison: '毒系', all: '全部魔法', combo: '組合技', ult: '終極魔法' };
+  for (const k in NAMES) if (b[k]) parts.push(`${NAMES[k]} +${Math.round(b[k] * 100)}%`);
+  if (b.heal) parts.push(`治療 +${Math.round(b.heal * 100)}%`); if (b.regen) parts.push(`魔力回復 +${Math.round(b.regen * 100)}%`);
+  if (b.cd) parts.push(`冷卻 −${Math.round(b.cd * 100)}%`); if (b.mp) parts.push(`魔力上限 +${Math.round(b.mp * 100)}%`);
+  if (b.wall) parts.push(`城牆 +${Math.round(b.wall * 100)}%`); if (b.gold) parts.push(`金幣 +${Math.round(b.gold * 100)}%`);
+  if (b.owlFire) parts.push('火羽毛'); if (b.owlSpd) parts.push(`咕咕速度 +${Math.round(b.owlSpd * 100)}%`); if (b.castleRegen) parts.push('城牆自動回復');
+  if (b.frz) parts.push(`冰凍 +${b.frz} 秒`); if (b.wet) parts.push(`濕透 +${b.wet} 秒`); if (b.psnT) parts.push(`中毒 +${b.psnT} 秒`);
+  txt('目前加成：' + (parts.length ? parts.join('、') : '無'), 90, 660, 16, '#7a6a8a', 'left');
 }
 
 // ============================================================
@@ -6201,7 +6314,7 @@ initCloud();
 
 // 除錯／自動測試用
 window.__wtd = { startLevel, enterLevel, playStory, update, useSpell, spawn, go: s => { state = s; }, get story() { return story; }, Music, get G() { return G; }, get save() { return save; }, set save(v) { save = v; },
-  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, UPGRADES, STORY };
+  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, damage, gearBonus, UPGRADES, STORY };
 })();
 </script>
 </body>
