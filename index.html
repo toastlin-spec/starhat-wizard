@@ -6353,6 +6353,7 @@ cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { P.x 
 cv.addEventListener('click', () => { if (afterTap) { const f = afterTap; afterTap = null; f(); } });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('keydown', e => {
+  if (resting() || restDone) return;   // 休息時間不能用鍵盤
   if (state === 'story') { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); advanceStory(); } return; }
   if (state !== 'play' || !G || G.over) return;
   if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { G.paused = !G.paused; return; }
@@ -6369,15 +6370,66 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 //  主迴圈
 // ============================================================
 let last = performance.now();
+// ============================================================
+//  遊戲時間限制：戰鬥累計 10 分鐘後，強制休息 5 分鐘（休息完才能繼續玩）
+//  記在獨立的 localStorage，重新整理網頁也不會跳過休息；離開遊戲超過 5 分鐘就重新計時
+// ============================================================
+const REST = { play: 600, rest: 300 };
+const REST_KEY = 'starhat_wizard_rest_v1';
+let rest = (() => { try { return JSON.parse(localStorage.getItem(REST_KEY)) || {}; } catch (e) { return {}; } })();
+rest.acc = rest.acc || 0; rest.until = rest.until || 0; rest.last = rest.last || 0;
+let restSaveT = 0, restDone = rest.until > Date.now();
+function saveRest() { try { localStorage.setItem(REST_KEY, JSON.stringify(rest)); } catch (e) {} }
+const resting = () => rest.until > Date.now();
+function tickPlayTime(dt) {
+  const now = Date.now();
+  if (now - rest.last > REST.rest * 1000) rest.acc = 0;   // 已經離開超過 5 分鐘，等於休息過了
+  const before = rest.acc;
+  rest.last = now; rest.acc += dt;
+  if (before < REST.play - 60 && rest.acc >= REST.play - 60) addText('再 1 分鐘就要休息囉！', 640, 180, '#ff8a9a', 30);
+  if (rest.acc >= REST.play) {
+    rest.acc = 0; rest.until = now + REST.rest * 1000; restDone = true;
+    if (G) G.paused = true;
+    P.down = false;
+    saveRest();
+    return;
+  }
+  restSaveT -= dt;
+  if (restSaveT <= 0) { restSaveT = 5; saveRest(); }
+}
+function drawRest() {
+  const left = Math.max(0, Math.ceil((rest.until - Date.now()) / 1000));
+  ctx.fillStyle = 'rgba(30,20,45,.82)'; ctx.fillRect(0, 0, W, H);
+  rrect(340, 90, 600, 540, 34); fillStroke('#fff6e8', 5);
+  drawOwl(640, 300, T, 0, 2.2);
+  for (let i = 0; i < 3; i++) { const p = (T * 0.5 + i / 3) % 1; ctx.globalAlpha = 1 - p; txt('z', 690 + p * 40 + i * 8, 200 - p * 50, 20 + i * 6, '#7a4fe0'); }
+  ctx.globalAlpha = 1;
+  if (left > 0) {
+    txt('休息時間到囉！', 640, 150, 42, '#7a4fe0', 'center', 8);
+    txt('已經玩了 10 分鐘，讓眼睛休息一下吧', 640, 360, 22, OUT);
+    txt(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, 640, 440, 72, '#e8484f', 'center', 10);
+    txt('看看遠方、喝口水、站起來伸展一下', 640, 520, 20, '#7a6a8a');
+    txt('時間到了才能繼續玩', 640, 560, 18, '#9a8fae');
+    buttons.length = 0;
+    buttons.push({ x: 0, y: 0, w: W, h: H, fn: () => {} });   // 休息中擋住所有按鈕
+  } else {
+    txt('休息結束！', 640, 150, 42, '#7be35a', 'center', 8);
+    txt('眼睛休息好了，繼續加油吧！', 640, 380, 24, OUT);
+    buttons.length = 0;
+    button(490, 470, 300, 76, '繼續玩', () => { restDone = false; if (state === 'play' && G && !G.over) G.paused = false; }, { color: '#7be35a' });
+  }
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
   if (isTouch && window.innerHeight > window.innerWidth && state === 'play' && G && !G.over) G.paused = true;
   buttons = [];
   if (state === 'story' && !story) goState('select');
+  if (state === 'play' && G && !G.paused && !G.over && !resting() && !restDone) tickPlayTime(dt);
+  if (resting() || restDone) { if (G && state === 'play') G.paused = true; P.down = false; }
   if (state === 'play') { update(dt); if (save.speed === 2 && G && !G.paused && !G.over) update(dt); }
   else if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
   if (state === 'story') story.shown += dt * 30;
-  setMusic(state === 'story' ? story.sc.music
+  setMusic(resting() || restDone ? null : state === 'story' ? story.sc.music
     : state === 'play' ? (G.over ? null : G.boss ? 'boss' : ['grass', 'snow', 'volcano', 'sky', 'void', 'crystal', 'forest', 'ocean', 'clock', 'dream'][G.ch])
     : 'title');
   ctx.setTransform(K, 0, 0, K, 0, 0);
@@ -6389,6 +6441,7 @@ function frame(now) {
   else if (state === 'achv') renderAchv();
   else if (state === 'story') renderStory();
   else renderPlay();
+  if (resting() || restDone) drawRest();
   if (transT > 0) { ctx.fillStyle = `rgba(42,31,61,${transT / 0.35})`; ctx.fillRect(0, 0, W, H); transT -= dt; }
   requestAnimationFrame(frame);
 }
@@ -6398,7 +6451,7 @@ initCloud();
 
 // 除錯／自動測試用
 window.__wtd = { startLevel, enterLevel, playStory, update, useSpell, spawn, go: s => { state = s; }, get story() { return story; }, Music, get G() { return G; }, get save() { return save; }, set save(v) { save = v; },
-  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, damage, gearBonus, UPGRADES, STORY };
+  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, damage, gearBonus, get rest() { return rest; }, UPGRADES, STORY };
 })();
 </script>
 </body>
