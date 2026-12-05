@@ -275,6 +275,12 @@ const ENEMY = {
   mothlet:  { name: '小蝴蝶',     hp: 28,  speed: 95,  dmg: 5,  atkCd: 0.9, gold: 1,  r: 13, h: 34,  air: true, fly: [360, 470] },
   giantz:   { name: '夢遊巨人',   hp: 1100, speed: 14, dmg: 44, atkCd: 2.4, gold: 34, r: 42, h: 160, reach: 50, heavy: true, sleeper: true },
   boss10:   { name: '夢魘之王 奈特梅爾', hp: 74000, speed: 50, dmg: 26, atkCd: 2, gold: 3000, r: 60, h: 230, boss: 10, air: true },
+  // ---------- 聖誕活動（12 月～1 月第一週）----------
+  gift:     { name: '禮物盒怪',   hp: 100, speed: 58,  dmg: 12, atkCd: 1.2, gold: 24, r: 24, h: 72,  gift: true },
+  snowman:  { name: '雪人兵',     hp: 210, speed: 30,  dmg: 8,  atkCd: 3.4, gold: 12, r: 28, h: 124, range: 560, shot: 'snow', melt: true },
+  snowelf:  { name: '冰雪小精靈', hp: 55,  speed: 100, dmg: 7,  atkCd: 1.0, gold: 5,  r: 16, h: 62,  air: true, fly: [360, 450] },
+  // 血量依玩家進度另外計算（startLevel 的 G.xmasBossHp）
+  boss11:   { name: '冰雪麋鹿王', hp: 30000, speed: 40, dmg: 26, atkCd: 2.4, gold: 2000, r: 72, h: 250, boss: 11 },
 };
 // 這些魔法能打穿星石巨像、鉗子蟹的硬殼
 const ARMOR_PIERCE = { bolt: 1, holy: 1, quake: 1, star: 1, comet: 1, trident: 1, whale: 1, bell: 1 };
@@ -920,6 +926,7 @@ const defSave = () => ({
   staffSkin: 'candy', staffs: {}, owlSkin: 'coco', owls: {}, comboTotal: 0, goldNote: {},
   killTotal: 0, bossKills: 0, perfectWins: 0, achv: {},
   mastery: {}, evolved: {}, masteryInit: 1,
+  xmas: { clr: {}, rw: {} },
 });
 let save = defSave();
 // 把讀到的存檔（本機或雲端）套用成目前進度；t 是最後存檔時間，用來判斷哪份比較新
@@ -933,6 +940,7 @@ function applySave(s) {
   save.staffs = Object.assign({}, s.staffs); save.owls = Object.assign({}, s.owls); save.goldNote = Object.assign({}, s.goldNote);
   save.achv = Object.assign({}, s.achv);
   save.mastery = Object.assign({}, s.mastery); save.evolved = Object.assign({}, s.evolved);
+  save.xmas = { clr: Object.assign({}, s.xmas && s.xmas.clr), rw: Object.assign({}, s.xmas && s.xmas.rw) };
   for (const k of Object.keys(save.mastery)) if (!SPELL[k]) delete save.mastery[k];
   for (const k of Object.keys(save.evolved)) if (!SPELL[k] || !EVO[k]) delete save.evolved[k];
   // 舊存檔：已經拿到彩虹法杖的，直接裝上彩虹杖
@@ -1232,6 +1240,11 @@ const TRACKS = {
   clock:   { bpm: 108, lead: 'square', leadVol: 0.035, len: 0.9, padVol: 0.016, bassType: 'triangle', bassVol: 0.08, bassPat: [0, 2, 4, 6],
              chords: [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 56, 59]], bass: [45, 41, 43, 40],
              mel: [76, 0, 72, 0, 69, 0, 72, 76, 74, 0, 71, 0, 67, 0, 71, 74, 72, 0, 69, 0, 65, 0, 69, 72, 71, 0, 68, 0, 64, 0, 0, 0],
+             kick: [0, 4], hat: ALL8 },
+  // 聖誕活動（原創曲，鈴鐺般的高音鼓點）
+  xmas:    { bpm: 132, lead: 'triangle', leadVol: 0.07, len: 1.4, padVol: 0.018, bassType: 'triangle', bassVol: 0.08, bassPat: [0, 2, 4, 6], bassOct: true,
+             chords: [[60, 64, 67], [65, 69, 72], [62, 65, 69], [55, 59, 62]], bass: [36, 41, 38, 43],
+             mel: [72, 0, 76, 79, 84, 0, 79, 0, 81, 79, 77, 76, 77, 0, 0, 0, 77, 0, 81, 0, 84, 81, 79, 77, 76, 0, 74, 0, 72, 0, 0, 0],
              kick: [0, 4], hat: ALL8 },
   dream:   { bpm: 84, lead: 'sine', leadVol: 0.08, len: 3, padVol: 0.02, bassType: 'sine', bassVol: 0.07, bassPat: [0, 4],
              chords: [[65, 69, 72], [62, 65, 69], [58, 62, 65], [60, 64, 67]], bass: [41, 38, 34, 36],
@@ -2190,6 +2203,53 @@ function drawCastle(ratio, flash, thorns) {
     ctx.beginPath(); ctx.moveTo(60, 250); ctx.lineTo(70, 276); ctx.lineTo(62, 290); ctx.stroke();
   }
   if (flash) { ctx.fillStyle = 'rgba(255,70,90,.28)'; ctx.fillRect(18, 362, 238, 240); }
+  if (xmasOn()) drawCastleLights();
+  ctx.restore();
+}
+// 聖誕活動期間：城牆和塔掛上會閃的燈泡
+function drawCastleLights() {
+  const garland = (x0, x1, y, sag, n) => {
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#2f6a3a'; ctx.beginPath();
+    for (let i = 0; i <= 20; i++) { const p = i / 20, x = x0 + (x1 - x0) * p, yy = y + Math.sin(p * Math.PI * 3) ** 2 * sag; i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }
+    ctx.stroke();
+    const cols = ['#ff5a6a', '#ffd84d', '#7be35a', '#62cfff'];
+    for (let i = 0; i < n; i++) {
+      const p = (i + 0.5) / n, x = x0 + (x1 - x0) * p, yy = y + Math.sin(p * Math.PI * 3) ** 2 * sag + 5;
+      const c = cols[i % 4], on = Math.sin(T * 3 + i * 1.7) > -0.3;
+      if (on) drawGlow(x, yy, 11, c, 0.6);
+      ell(x, yy, 4, 5.5); fillStroke(on ? c : '#8a8a9a', 1.5);
+    }
+  };
+  garland(24, 268, 398, 12, 12);
+  garland(36, 154, 228, 8, 6);
+}
+// 聖誕樹
+function drawXmasTree(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineJoin = 'round';
+  rrect(-10, -22, 20, 24, 4); fillStroke('#8a5a32', 3);
+  for (const [w, top, bot] of [[64, -96, -18], [52, -136, -70], [38, -170, -112]]) {
+    ctx.beginPath(); ctx.moveTo(-w, bot); ctx.lineTo(0, top); ctx.lineTo(w, bot); ctx.quadraticCurveTo(0, bot + 10, -w, bot); ctx.closePath(); fillStroke('#3fa05a', 3.5);
+    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.8; ell(0, bot - 2, w * 0.7, 4); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  const cols = ['#ff5a6a', '#ffd84d', '#62cfff', '#ff8fd0'];
+  [[-30, -36], [24, -44], [-6, -60], [-22, -86], [20, -92], [-2, -120], [-12, -146], [12, -136]].forEach(([bx, by], i) => {
+    const on = Math.sin(T * 2.5 + i * 1.3) > -0.4;
+    if (on) drawGlow(bx, by, 10, cols[i % 4], 0.6);
+    circ(bx, by, 5.5); fillStroke(cols[i % 4], 2);
+  });
+  drawGlow(0, -176, 26, '#ffe46b', 0.7); drawStar(0, -176, 13, '#ffd84d', OUT, 3);
+  ctx.restore();
+}
+// 下雪（不用存狀態：用時間算出每片雪花的位置）
+function drawSnow(k = 1) {
+  const n = Math.round(70 * k);
+  ctx.save(); ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < n; i++) {
+    const r1 = (i * 0.6180339) % 1, r2 = (i * 0.7548776 + 0.3) % 1, sp = 40 + r2 * 70, sz = 1.6 + r1 * 2.6;
+    const y = (r2 * (H + 20) + T * sp) % (H + 20) - 10;
+    const x = ((r1 * W + Math.sin(T * 0.8 + i) * 18 - T * 14 * r2) % W + W) % W;
+    ctx.globalAlpha = 0.45 + r1 * 0.45; circ(x, y, sz); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -2214,7 +2274,7 @@ function heroPal() {
     ['#ff6a6a', '#ffb03d', '#ffe46b', '#7be38a', '#62a8ff', '#c9a0ff'].forEach((c, i) => g.addColorStop(i / 5, c));
     heroPalCache.orb = g;
   }
-  heroPalCache.hat = sk.hat; heroPalCache.brim = sk.brim; if (sk.trim) heroPalCache.trim = sk.trim;
+  heroPalCache.hat = sk.hat; heroPalCache.brim = sk.brim; if (sk.trim) heroPalCache.trim = sk.trim; heroPalCache.pom = !!sk.pom;
   return heroPalCache;
 }
 function drawWizard(x, y, s, t, cast, glowColor, pal = heroPal()) {
@@ -2258,7 +2318,9 @@ function drawWizard(x, y, s, t, cast, glowColor, pal = heroPal()) {
   fillStroke(pal.trim, 3);
   ell(0, hb, 42, 9); fillStroke(pal.brim);
   drawStar(-1, hb - 30, 4, '#ffe98a', OUT, 0); drawStar(11, hb - 47, 3, '#ffe98a', OUT, 0);
-  drawStar(26 + sw, hb - 74, 9, glowColor || '#ffd84d', OUT, 3);
+  // 聖誕星帽：帽尖是白色毛球
+  if (pal.pom) { circ(26 + sw, hb - 74, 10); fillStroke('#ffffff', 3); if (glowColor) drawStar(26 + sw, hb - 74, 4, glowColor, OUT, 0); }
+  else drawStar(26 + sw, hb - 74, 9, glowColor || '#ffd84d', OUT, 3);
   const a = cast > 0 ? STAFF_CAST : 0.25 + Math.sin(t * 2) * 0.04;
   ctx.save(); ctx.translate(16, -34 + br); ctx.rotate(a);
   rrect(-3.5, -72, 7, 82, 3.5); fillStroke(pal.staff, 3);
@@ -2284,6 +2346,8 @@ function drawOwl(x, y, t, shoot, s = 1, op = gearOf('owl')) {
   if (op.id === 'gold') drawGlow(0, -22, 36, '#ffe46b', 0.5);
   ell(0, -22, 18, 21); fillStroke(op.body, 3.5);
   ell(0, -15, 11, 12); ctx.fillStyle = op.belly; ctx.fill();
+  // 紅圍巾咕咕
+  if (op.scarf) { rrect(-16, -12, 32, 8, 4); fillStroke('#e8484f', 2.5); rrect(6, -8, 8, 15, 3); fillStroke('#e8484f', 2.5); ctx.fillStyle = '#ffffff'; ctx.fillRect(7, 4, 6, 2); }
   ctx.beginPath(); ctx.moveTo(-15, -36); ctx.lineTo(-14, -48); ctx.lineTo(-6, -40); ctx.closePath(); fillStroke(op.body, 3);
   ctx.beginPath(); ctx.moveTo(15, -36); ctx.lineTo(14, -48); ctx.lineTo(6, -40); ctx.closePath(); fillStroke(op.body, 3);
   circ(-7, -28, 7.5); fillStroke('#fff', 2.5); circ(7, -28, 7.5); fillStroke('#fff', 2.5);
@@ -3144,6 +3208,104 @@ function drawNightmare(e) {
   ctx.restore();
 }
 
+// ---------- 聖誕活動的敵人 ----------
+function drawGift(e) {
+  const hop = Math.abs(Math.sin(e.walk * 0.09)) * 7, sw = swingOf(e);
+  ell(-11, -3, 7, 4); fillStroke('#5a3a26', 2.5); ell(11, -3, 7, 4); fillStroke('#5a3a26', 2.5);
+  ctx.save(); ctx.translate(0, -hop);
+  rrect(-24, -52, 48, 46, 8); fillStroke('#e8484f', 3.5);
+  ctx.fillStyle = '#5ac85a'; ctx.fillRect(-5, -51, 10, 44);
+  ctx.fillStyle = '#fff'; circ(-15, -31, 4.5); ctx.fill(); circ(15, -31, 4.5); ctx.fill();
+  ctx.fillStyle = OUT; circ(-16, -31, 2.6); ctx.fill(); circ(14, -31, 2.6); ctx.fill();
+  ctx.fillStyle = '#ffb8c8'; ell(-17, -21, 4.5, 2.5); ctx.fill(); ell(17, -21, 4.5, 2.5); ctx.fill();
+  ctx.beginPath(); ctx.arc(-11, -22, 4.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.lineWidth = 2.5; ctx.strokeStyle = OUT; ctx.stroke();
+  // 蓋子：攻擊時掀起來
+  ctx.save(); ctx.translate(-26, -52); ctx.rotate(-sw * 0.5);
+  rrect(-1, -12, 54, 14, 6); fillStroke('#ff6a6a', 3.5);
+  ctx.fillStyle = '#5ac85a'; ctx.fillRect(21, -11, 10, 12);
+  ell(17, -18, 10, 7); fillStroke('#7be35a', 3); ell(36, -18, 10, 7); fillStroke('#7be35a', 3); circ(26, -16, 5); fillStroke('#5ac85a', 2.5);
+  ctx.restore();
+  ctx.restore();
+}
+function drawSnowman(e) {
+  const sw = swingOf(e, 0.4);
+  // 拿雪球的手：攻擊時往後甩
+  ctx.save(); ctx.translate(-20, -56); ctx.rotate(-0.6 - sw * 1.5);
+  ctx.lineWidth = 4; ctx.strokeStyle = '#7a5030'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -30); ctx.moveTo(0, -20); ctx.lineTo(-7, -27); ctx.stroke();
+  if (sw < 0.5) { circ(0, -35, 8); fillStroke('#ffffff', 2.5); }
+  ctx.restore();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#7a5030'; ctx.beginPath(); ctx.moveTo(20, -58); ctx.lineTo(40, -74); ctx.moveTo(33, -68); ctx.lineTo(36, -80); ctx.stroke();
+  circ(0, -32, 31); fillStroke('#ffffff', 3.5);
+  circ(0, -82, 23); fillStroke('#ffffff', 3.5);
+  ctx.fillStyle = '#3a3550'; circ(-8, -44, 3.2); ctx.fill(); circ(-8, -30, 3.2); ctx.fill(); circ(-8, -16, 3.2); ctx.fill();
+  rrect(-22, -64, 44, 10, 5); fillStroke('#e8484f', 3); rrect(6, -60, 11, 24, 4); fillStroke('#e8484f', 3);
+  ctx.fillStyle = OUT; circ(-11, -88, 3); ctx.fill(); circ(2, -88, 3); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-6, -82); ctx.lineTo(-30, -79); ctx.lineTo(-6, -76); ctx.closePath(); fillStroke('#ff8a3d', 2.5);
+  for (let i = 0; i < 4; i++) { circ(-12 + i * 5, -72 + Math.abs(i - 1.5) * -1.5, 1.6); ctx.fill(); }
+  rrect(-20, -108, 40, 7, 3); fillStroke('#3a3550', 3);
+  rrect(-13, -126, 26, 20, 4); fillStroke('#3a3550', 3);
+  ctx.fillStyle = '#e8484f'; ctx.fillRect(-12, -112, 24, 5);
+}
+function drawSnowElf(e) {
+  const fl = Math.sin(e.age * 18) * 0.45;
+  for (const sg of [-1, 1]) {
+    ctx.save(); ctx.translate(6, -32); ctx.rotate(sg * (0.55 + fl));
+    ell(14, 0, 15, 7); fillStroke('rgba(210,245,255,.9)', 2.5, '#62a8d8');
+    ctx.restore();
+  }
+  ell(0, -18, 11, 14); fillStroke('#bff0ff', 3);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(-10, -12, 20, 4);
+  head(0, -38, 13, '#ffe4d0');
+  ctx.beginPath(); ctx.moveTo(-13, -42); ctx.quadraticCurveTo(-6, -64, 12, -66); ctx.quadraticCurveTo(6, -54, 13, -42); ctx.closePath(); fillStroke('#62a8ff', 3);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(-13, -45, 26, 5);
+  circ(12, -66, 4.5); fillStroke('#ffffff', 2);
+  ctx.fillStyle = OUT; circ(-6, -37, 2.2); ctx.fill(); circ(3, -37, 2.2); ctx.fill();
+  ctx.fillStyle = '#ffb8c8'; ell(-9, -32, 3, 1.8); ctx.fill();
+}
+// 冰雪麋鹿王（面向左邊，原點在腳底）
+function drawReindeer(e) {
+  const d = ENEMY[e.type], sw = swingOf(e, 0.4), moving = e.rd === 1 || e.rd === 2 || (!e.patrol && e.stun <= 0);
+  const step = moving ? Math.sin(e.walk * 0.06) * 0.35 : 0, angry = e.phase >= 2;
+  if (e.rd === 1) { ctx.rotate(-0.08); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 4; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(90 + i * 10, -150 + i * 30); ctx.lineTo(140 + i * 10, -150 + i * 30); ctx.stroke(); } }
+  // 腿
+  const leg = (x, a, c) => { ctx.save(); ctx.translate(x, -74); ctx.rotate(a); rrect(-8, 0, 16, 74, 7); fillStroke(c, 3); rrect(-9, 62, 18, 12, 4); fillStroke('#3a3550', 3); ctx.restore(); };
+  leg(42, -step, '#8a5a32'); leg(-34, step, '#8a5a32');
+  // 披風、身體
+  ell(8, -104, 74, 44); fillStroke('#b07a48', 3.5);
+  ell(-2, -86, 50, 20); ctx.fillStyle = '#f0dcc0'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-26, -140); ctx.quadraticCurveTo(30, -150, 72, -128); ctx.lineTo(82, -86); ctx.quadraticCurveTo(40, -96, -8, -98); ctx.closePath(); fillStroke('#c0303a', 3.5);
+  // 披風的白色毛邊
+  ctx.beginPath(); ctx.moveTo(-8, -98); ctx.quadraticCurveTo(40, -96, 82, -86); ctx.lineWidth = 13; ctx.strokeStyle = OUT; ctx.stroke(); ctx.lineWidth = 8; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  ctx.fillStyle = '#ffd84d'; for (const [gx, gy] of [[20, -128], [50, -120]]) { drawStar(gx, gy, 7, '#ffd84d', OUT, 2); }
+  circ(84, -118, 11); fillStroke('#ffffff', 3);
+  leg(58, step, '#a06a3a'); leg(-18, -step, '#a06a3a');
+  // 脖子、頭（攻擊時低頭）
+  ctx.save(); ctx.translate(-40, -128); ctx.rotate(-sw * 0.35);
+  ctx.beginPath(); ctx.moveTo(-6, 18); ctx.quadraticCurveTo(-30, -20, -28, -48); ctx.lineTo(4, -44); ctx.quadraticCurveTo(10, -10, 24, 10); ctx.closePath(); fillStroke('#b07a48', 3.5);
+  circ(-6, 8, 9); fillStroke('#ffd84d', 3); ctx.fillStyle = OUT; circ(-6, 12, 2.5); ctx.fill();
+  // 冰晶鹿角
+  const horn = (x0, flip) => {
+    const pts = [[x0, -78], [x0 + 6 * flip, -112], [x0 + 22 * flip, -136], [x0 + 18 * flip, -158]];
+    for (const [lw, c] of [[10, OUT], [5.5, '#dff8ff']]) {
+      ctx.lineWidth = lw; ctx.strokeStyle = c; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.moveTo(x0 + 5 * flip, -104); ctx.lineTo(x0 - 14 * flip, -122); ctx.moveTo(x0 + 16 * flip, -128); ctx.lineTo(x0 + 36 * flip, -140); ctx.moveTo(x0 + 20 * flip, -146); ctx.lineTo(x0 + 6 * flip, -162);
+      ctx.stroke();
+    }
+    drawGlow(x0 + 18 * flip, -158, 16, '#7af0ff', 0.5);
+  };
+  horn(-40, -1); horn(-22, 1);
+  ell(-32, -62, 30, 25); fillStroke('#b98048', 3.5);
+  ell(-6, -74, 12, 6); fillStroke('#a06a3a', 3);
+  ell(-58, -54, 20, 15); fillStroke('#e8c8a0', 3);
+  drawGlow(-74, -58, 18, '#7af0ff', 0.8); circ(-74, -58, 7.5); fillStroke('#7af0ff', 2.5, '#2a78b8');
+  ctx.fillStyle = OUT; ell(-36, -68, 5, 6.5); ctx.fill(); ctx.fillStyle = '#fff'; circ(-37.5, -70, 2); ctx.fill();
+  if (angry) { ctx.lineWidth = 3.5; ctx.strokeStyle = OUT; ctx.beginPath(); ctx.moveTo(-46, -80); ctx.lineTo(-28, -74); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-64, -44); ctx.quadraticCurveTo(-56, -40, -48, -44); ctx.lineWidth = 2.5; ctx.strokeStyle = OUT; ctx.stroke();
+  // 金色皇冠
+  ctx.beginPath(); ctx.moveTo(-46, -84); ctx.lineTo(-48, -102); ctx.lineTo(-40, -92); ctx.lineTo(-32, -106); ctx.lineTo(-24, -92); ctx.lineTo(-16, -102); ctx.lineTo(-18, -84); ctx.closePath(); fillStroke('#ffd84d', 3);
+  ctx.fillStyle = '#62cfff'; circ(-32, -90, 3); ctx.fill();
+  ctx.restore();
+}
 const DRAWERS = { bandit: drawBandit, archer: drawArcher, shield: drawShieldman, bomber: drawBomber, wolf: drawWolf, bat: drawBat,
   shaman: drawShaman, ram: drawRam, slime: e => drawSlime(e), slimelet: e => drawSlime(e, 0.6), assassin: drawAssassin, harpy: drawHarpy,
   balloon: drawBalloon, imp: drawImp, golem: drawGolem, ghost: drawGhost, knight: drawKnight, witch: drawWitch,
@@ -3152,7 +3314,8 @@ const DRAWERS = { bandit: drawBandit, archer: drawArcher, shield: drawShieldman,
   boss1: drawBoss1, boss2: drawDragon, boss3: drawDarkMage, boss4: drawAirship, boss5: drawNox, boss6: drawShadowBobby,
   boss7: drawOak, boss8: drawKraken, moenfoe: drawDarkMage,
   gearspider: drawGearSpider, windup: drawWindup, cannonbot: drawCannonbot, clockmage: drawClockMage, boss9: drawChrono,
-  sheep: drawSheep, mknight: drawMirrorKnight, moth: e => drawMoth(e), mothlet: e => drawMoth(e, 0.55), giantz: drawSleepGiant, boss10: drawNightmare };
+  sheep: drawSheep, mknight: drawMirrorKnight, moth: e => drawMoth(e), mothlet: e => drawMoth(e, 0.55), giantz: drawSleepGiant, boss10: drawNightmare,
+  gift: drawGift, snowman: drawSnowman, snowelf: drawSnowElf, boss11: drawReindeer };
 const HAS_FEET = { bandit: 1, archer: 1, shield: 1, bomber: 1, assassin: 1, knight: 1, windup: 1, mknight: 1 };
 
 function drawEnemy(e) {
@@ -3323,6 +3486,7 @@ const SKINS = [
   { id: 'pink',    name: '草莓粉', hat: '#ff8fb8', brim: '#e86a9a', price: 4000, bonus: '治療效果 +20%', fx: { heal: 0.2 } },
   { id: 'night',   name: '星夜黑', hat: '#2a2450', brim: '#1a1638', trim: '#7af0ff', price: 10000, bonus: '星系傷害 +12%', fx: { star: 0.12 } },
   { id: 'gold',    name: '傳說金', hat: '#ffd84d', brim: '#e8b020', trim: '#ff8fc8', unlock: '破關星星 300 顆', bonus: '所有魔法傷害 +10%', fx: { all: 0.1 } },
+  { id: 'xmas',    name: '聖誕星帽', hat: '#e8484f', brim: '#ffffff', trim: '#5ac85a', pom: true, xmas: true, unlock: '聖誕活動第 2 關', bonus: '冰系傷害 +10%，金幣 +10%', fx: { ice: 0.1, gold: 0.1 } },
 ];
 const STAFFS = [
   { id: 'candy',   name: '棒棒糖杖', staff: '#ff8fc8', orb: '#ffd0e8', price: 0, bonus: '沒有附加效果', fx: {} },
@@ -3332,6 +3496,7 @@ const STAFFS = [
   { id: 'clock',   name: '時鐘杖',   staff: '#a8703f', orb: '#ffd27a', price: 8000, bonus: '所有魔法冷卻 −8%', fx: { cd: 0.08 } },
   { id: 'rainbow', name: '彩虹杖',   staff: '#ff8fc8', orb: 'rainbow', unlock: '破關星星 200 顆', bonus: '魔法組合技傷害 +25%', fx: { combo: 0.25 } },
   { id: 'gold',    name: '傳說金杖', staff: '#e8b020', orb: '#fff3a8', unlock: '無盡模式撐到第 30 波', bonus: '終極魔法傷害 +30%，魔力上限 +15%', fx: { ult: 0.3, mp: 0.15 } },
+  { id: 'cane',    name: '拐杖糖法杖', staff: '#ffffff', orb: '#e8484f', xmas: true, unlock: '聖誕活動第 5 關', bonus: '所有魔法傷害 +6%，魔力回復 +6%', fx: { all: 0.06, regen: 0.06 } },
 ];
 const OWLS = [
   { id: 'coco',   name: '咕咕',       body: '#a8764a', wing: '#8a5a3a', belly: '#f2dcc0', price: 0, bonus: '沒有附加效果', fx: {} },
@@ -3340,6 +3505,7 @@ const OWLS = [
   { id: 'flame',  name: '火焰貓頭鷹', body: '#ff7a3d', wing: '#e8484f', belly: '#ffe36b', price: 6000, bonus: '咕咕改射火羽毛（算火系，能觸發碎冰、毒爆）', fx: { owlFire: 1 } },
   { id: 'night',  name: '夜梟',       body: '#3a3060', wing: '#2a2048', belly: '#8a7ac8', price: 8000, bonus: '咕咕射羽毛速度 +30%', fx: { owlSpd: 0.3 } },
   { id: 'gold',   name: '傳說金貓頭鷹', body: '#ffd84d', wing: '#e8b020', belly: '#fff6c0', unlock: '累計觸發 500 次組合技', bonus: '金幣 +20%，城牆每秒回復 0.3%', fx: { gold: 0.2, castleRegen: 0.003 } },
+  { id: 'scarf',  name: '紅圍巾咕咕', body: '#a8764a', wing: '#8a5a3a', belly: '#f2dcc0', scarf: true, xmas: true, unlock: '聖誕活動第 4 關', bonus: '咕咕射羽毛速度 +20%，城牆耐久 +5%', fx: { owlSpd: 0.2, wall: 0.05 } },
 ];
 const GEAR = {
   hat:   { list: SKINS,  key: 'skin',      own: 'skins',  def: 'default', name: '星帽' },
@@ -3384,6 +3550,59 @@ const ENDLESS_UNLOCK = 80;
 const ENDLESS_POOL = ['bandit', 'archer', 'shield', 'bomber', 'wolf', 'bat', 'shaman', 'ram', 'slime', 'assassin', 'harpy', 'balloon', 'imp', 'golem',
   'ghost', 'knight', 'witch', 'sprout', 'firefly', 'flower', 'treant', 'crab', 'jelly', 'shark', 'conch',
   'gearspider', 'windup', 'cannonbot', 'clockmage', 'sheep', 'mknight', 'moth', 'giantz'];
+// ---------- 聖誕活動 ----------
+// 每年 12/1～隔年 1/7 開放，通過第 10 關後可以玩；敵人強度配合玩家的進度
+let xmasForce = null;   // 測試用：true／false 強制開關
+function xmasOn() {
+  if (xmasForce != null) return xmasForce;
+  const d = new Date(), m = d.getMonth() + 1;
+  return m === 12 || (m === 1 && d.getDate() <= 7);
+}
+const XMAS_UNLOCK = 10;
+const XMAS_LEVELS = [
+  { name: '禮物盒大遊行', hint: '禮物盒怪打倒會掉出很多金幣！', k: 0.85,
+    groups: [[2, 'gift', 5, 1.6], [10, 'bandit', 8, 1], [20, 'gift', 8, 1], [30, 'bandit', 8, 0.8], [38, 'gift', 10, 0.7], [46, 'bandit', 10, 0.6]] },
+  { name: '雪人兵團', hint: '雪人兵會丟雪球，用火系魔法融化它（火系傷害 ×1.5）', k: 0.85,
+    groups: [[2, 'snowman', 3, 2.5], [8, 'bandit', 8, 0.9], [16, 'gift', 6, 1], [24, 'snowman', 4, 2], [32, 'bandit', 6, 0.8], [40, 'gift', 8, 0.8], [48, 'snowman', 4, 1.4], [54, 'bandit', 8, 0.5]] },
+  { name: '冰雪小精靈', hint: '冰雪小精靈飛得很快，用閃電鏈、星光飛彈打空中的敵人', k: 1,
+    groups: [[2, 'snowelf', 5, 1], [10, 'gift', 6, 1], [18, 'snowelf', 6, 0.8], [26, 'snowman', 3, 2], [34, 'bat', 6, 0.7], [42, 'snowelf', 8, 0.6], [50, 'gift', 8, 0.7]] },
+  { name: '聖誕夜突襲', hint: '禮物盒、雪人、小精靈一起來了！多帶幾種魔法', k: 1,
+    groups: [[2, 'gift', 8, 0.9], [10, 'snowelf', 6, 0.8], [18, 'snowman', 4, 1.6], [26, 'wolf', 4, 1.2], [34, 'gift', 10, 0.6], [42, 'snowelf', 8, 0.6],
+             [50, 'snowman', 5, 1.2], [56, 'gift', 10, 0.5]] },
+  { name: '冰雪麋鹿王', hint: '冰雪麋鹿王會放暴風雪讓魔法冷卻變慢，血少時還會衝撞城牆！', k: 1, boss: true,
+    groups: [[2, 'gift', 5, 1], [6, 'snowman', 2, 2], [10, 'boss11', 1, 1], [16, 'snowelf', 6, 0.8], [30, 'gift', 6, 0.8], [44, 'snowman', 3, 1.5]] },
+];
+// 每關第一次過關的獎勵
+const XMAS_REWARDS = [
+  { gold: 1000 },
+  { gear: ['hat', 'xmas'] },
+  { gold: 2000 },
+  { gear: ['owl', 'scarf'] },
+  { gear: ['staff', 'cane'], gold: 3000 },
+];
+const xmasRewardName = r => [r.gear ? GEAR[r.gear[0]].list.find(k => k.id === r.gear[1]).name : '', r.gold ? r.gold.toLocaleString() + ' 金幣' : ''].filter(Boolean).join(' ＋ ');
+// 原本關卡 BOSS 的血量（拿來決定麋鹿王的血量）
+const BOSS_CURVE = [[10, 1800], [20, 2600], [30, 4500], [40, 8000], [50, 14000], [60, 20000], [80, 35000], [90, 60000], [100, 74000]];
+function bossCurve(n) {
+  for (let i = 1; i < BOSS_CURVE.length; i++) {
+    const [x0, y0] = BOSS_CURVE[i - 1], [x1, y1] = BOSS_CURVE[i];
+    if (n <= x1) return y0 + (y1 - y0) * Math.max(0, n - x0) / (x1 - x0);
+  }
+  return BOSS_CURVE[BOSS_CURVE.length - 1][1];
+}
+// 活動的強度：配合玩家通過的關卡（每 10 關一格，中間用內插），hard＝通過第 100 關後
+// 用自動玩家（滿級魔法、城堡工坊升滿）逐格校準：第 4 關約 1.5 分、BOSS 關約 1.4 分（分數＝過關 1＋城堡剩餘比例），
+// 第 1～3 關比較簡單；第 50 關以前再放寬一點，給城堡工坊還沒升滿的玩家
+const XMAS_HP = { 10: 1.45, 20: 1.6, 30: 1.85, 40: 2, 50: 2.1, 60: 3.3, 70: 3.6, 80: 4.3, 90: 4.5, 100: 5, hard: 5 };
+const XMAS_BOSS = { 10: 1.2, 20: 1.8, 30: 2, 40: 1.8, 50: 1.2, 60: 0.75, 70: 0.75, 80: 0.55, 90: 0.5, 100: 0.6, hard: 0.6 };
+const XMAS_TUNE = {};   // 測試用：hp、boss 直接指定倍率
+function xmasK(tab, n) {
+  if (save.cleared >= MAX_STAGE) return tab.hard;
+  const lo = Math.max(10, Math.min(100, Math.floor(n / 10) * 10)), hi = Math.min(100, lo + 10);
+  return hi === lo ? tab[lo] : tab[lo] + (tab[hi] - tab[lo]) * (n - lo) / 10;
+}
+function xmasRef() { return Math.max(XMAS_UNLOCK, Math.min(MAX_STAGE, save.cleared)); }
+function startXmas(k) { startLevel(0, false, k); }
 const hardStarTotal = () => Object.values(save.hardStars || {}).reduce((a, b) => a + b, 0);
 // 傳說金杖、傳說金貓頭鷹達成條件時通知一次
 function goldUnlocks() {
@@ -3424,11 +3643,12 @@ function levelBudget(n) {
 }
 const powerAt = lv => 1 + BAL.powerPerLv * (lv - 1);
 function hardMulOf(n) { return hardMode() ? 1.2 + 0.1 * (n - 1) / (MAX_STAGE - 1) : 1; }
-function startLevel(n, endless) {
+function startLevel(n, endless, xk) {
   const lv = heroLv(), u = save.upgrades;
-  const L = endless ? { name: '無盡模式', hint: '敵人一波比一波強，撐得越久越好！每 5 波出現 BOSS', groups: [] } : LEVELS[n - 1];
+  const L = endless ? { name: '無盡模式', hint: '敵人一波比一波強，撐得越久越好！每 5 波出現 BOSS', groups: [] } : xk ? XMAS_LEVELS[xk - 1] : LEVELS[n - 1];
   if (endless) n = lv;
-  const queue = endless ? endlessQueue(1, 0) : [], hm = endless ? 1 : hardMulOf(n);
+  if (xk) n = xmasRef();
+  const queue = endless ? endlessQueue(1, 0) : [], hm = endless || xk ? 1 : hardMulOf(n);
   // 破關模式：前面的關卡敵人至少有第 HARD_FLOOR 關的強度、數量變多（最多 1.5 倍），
   // 敵人總血量太少的關卡再把血量補到接近第八章的水準，免得 Lv.100 的主角一下就清完
   // HARD_EASE：破關模式最後幾關太難時，減少小兵數量、敵人攻擊力和小頭目血量（不動血量倍率，保留 +20～30%）
@@ -3448,13 +3668,13 @@ function startLevel(n, endless) {
   const mpMax = BAL.mpBase + BAL.mpPerLv * (lv - 1) + BAL.crystalMp * u.crystal;
   const castleMax = Math.round(BAL.castle * (1 + BAL.wallPct * u.wall));
   G = {
-    stage: endless ? 0 : n, L, ch: endless ? 0 : chapterOf(n), t: 0, queue, total: queue.length,
-    endless: !!endless, wave: 1, miniBoss: hm > 1 && !L.boss, hardHp: hm > 1 ? HARD_HP[n] || 1 : 1, scaleLv: hm > 1 || endless ? lv : 0, potion: false,
+    stage: endless || xk ? 0 : n, L, ch: endless ? 0 : xk ? 1 : chapterOf(n), t: 0, queue, total: queue.length,
+    endless: !!endless, xmas: xk || 0, wave: 1, miniBoss: hm > 1 && !L.boss, hardHp: hm > 1 ? HARD_HP[n] || 1 : 1, scaleLv: hm > 1 || endless ? lv : 0, potion: false,
     enemies: [], projs: [], shots: [], spikes: [], meteors: [], zones: [], feathers: [], fx: [], texts: [],
     castleMax, castleHp: castleMax, barrier: 0, barrierT: 0,
     mpMax, mp: mpMax, mpRegen: BAL.regenBase + BAL.regenPerLv * (lv - 1) + BAL.springRegen * u.spring,
     power: (1 + BAL.powerPerLv * (lv - 1)) * (1 + BAL.staffPct * (u.staff || 0)),
-    hpMul: (1 + BAL.hpPerStage * (E - 1)) * (endless ? 1.2 : LEVEL_HP[n] || 1) * hm * fill * (hm > 1 ? HARD_HP[n] || 1 : 1), dmgMul: (1 + BAL.dmgPerStage * (E - 1)) * Math.sqrt(hm * fill) * ease, hardMul: hm, ease,
+    hpMul: (1 + BAL.hpPerStage * (E - 1)) * (endless ? 1.2 : xk ? 1 : LEVEL_HP[n] || 1) * hm * fill * (hm > 1 ? HARD_HP[n] || 1 : 1), dmgMul: (1 + BAL.dmgPerStage * (E - 1)) * Math.sqrt(hm * fill) * ease, hardMul: hm, ease,
     goldMul: BAL.goldScale * (1 + BAL.goldPerStage * (E - 1)) * (hm > 1 ? HARD_GOLD : 1),
     loadout: [...save.loadout], sel: save.loadout.find(id => SPELL[id].type === 'target') || 'fire',
     cds: {}, ultUsed: false,
@@ -3485,12 +3705,20 @@ function startLevel(n, endless) {
   G.evoN = G.loadout.filter(id => G.evo[id]).length + ['starfall', 'miracle'].filter(id => G.evo[id] && learned(id)).length;
   if ((hm > 1 || endless) && G.evoN) { G.hpMul *= 1 + EVO_HARD.hp * G.evoN; G.dmgMul *= 1 + EVO_HARD.dmg * G.evoN; }
   if (endless) { G.baseHp = G.hpMul; G.baseDmg = G.dmgMul; }
+  // 聖誕活動：敵人強度配合進度，通過第 100 關後 ×1.25、也算進化魔法的加成
+  if (xk) {
+    const hard = save.cleared >= MAX_STAGE, evoK = hard ? 1 + EVO_HARD.hp * G.evoN : 1;
+    G.hpMul *= L.k * (XMAS_TUNE.hp != null ? XMAS_TUNE.hp : xmasK(XMAS_HP, n)) * evoK;
+    G.dmgMul *= hard ? 1.1 * (1 + EVO_HARD.dmg * G.evoN) : 1;
+    G.xmasBossHp = bossCurve(n) * (XMAS_TUNE.boss != null ? XMAS_TUNE.boss : xmasK(XMAS_BOSS, n)) * evoK;
+    G.xmasBossDmg = (0.8 + 0.2 * n / MAX_STAGE) * (hard ? 1.1 : 1);
+  }
   useItems();
   P.down = false;
   goState('play');
 }
 function toggleSpeed() { save.speed = save.speed === 2 ? 1 : 2; writeSave(); }
-function restartLevel() { if (G && G.endless) startLevel(0, true); else startLevel(G.stage); }
+function restartLevel() { if (G && G.endless) startLevel(0, true); else if (G && G.xmas) startXmas(G.xmas); else startLevel(G.stage); }
 // BOSS 在破關模式、無盡模式中依主角等級和它原本所在關卡的落差變強
 const bossGap = d => G.scaleLv ? Math.pow(powerAt(G.scaleLv) / powerAt(Math.min(G.scaleLv, d.boss * 10)), 0.8) * (d.boss >= 9 && !G.endless ? 0.85 : 1) : 1;
 // 補給品：開始一關時自動使用
@@ -3539,10 +3767,11 @@ function nextWave() {
 function spawn(type, fromQueue, x) {
   const d = ENEMY[type];
   // 破關模式一般關卡多出來的 BOSS 是小頭目（血量 60%，第八～十章的 BOSS 本身很硬，只用 30%）
-  const hp = Math.round(d.boss ? d.hp * G.hardMul * bossGap(d) * (G.miniBoss ? (d.boss >= 8 ? 0.3 : 0.6) * (G.ease || 1) : 1) * (G.hardHp || 1) : d.hp * G.hpMul);
+  const hp = Math.round(d.boss === 11 && G.xmasBossHp ? G.xmasBossHp
+    : d.boss ? d.hp * G.hardMul * bossGap(d) * (G.miniBoss ? (d.boss >= 8 ? 0.3 : 0.6) * (G.ease || 1) : 1) * (G.hardHp || 1) : d.hp * G.hpMul);
   let y;
   if (d.boss === 2) y = 250; else if (d.boss === 3) y = 330; else if (d.boss === 4) y = 240; else if (d.boss === 5) y = 320; else if (d.boss === 6) y = 350;
-  else if (d.boss === 7) y = GROUND + 6; else if (d.boss === 8 || d.boss === 9) y = GROUND + 4; else if (d.boss === 10) y = 330;
+  else if (d.boss === 7) y = GROUND + 6; else if (d.boss === 8 || d.boss === 9 || d.boss === 11) y = GROUND + 4; else if (d.boss === 10) y = 330;
   else if (d.air) y = d.fly[0] + Math.random() * (d.fly[1] - d.fly[0]);
   else y = GROUND - 8 + Math.random() * 28;
   const e = {
@@ -3709,6 +3938,8 @@ function damage(e, amt, kind) {
     }
   }
   if (e.mark > 0) amt *= e.markAmp;
+  // 雪人兵怕火
+  if (d.melt && FIRE_KIND[kind]) amt *= 1.5;
   // 時空靜止：暫停期間敵人受到的傷害 +30%
   if (G.timeStop > 0 && G.tsAmp > 1) amt *= G.tsAmp;
   // 造型加成：屬性、全部魔法、終極魔法、組合技
@@ -3745,6 +3976,11 @@ function kill(e, opt = {}) {
     for (let i = 0; i < n; i++) G.fx.push({ type: 'coin', x: e.x, y: cy(e), vx: (Math.random() - 0.5) * 200, vy: -220 - Math.random() * 120, life: 1.8, max: 1.8 });
   }
   burst(e.x, cy(e), d.boss ? 40 : 12, ['#ffffff', '#f0e6ff', '#ffd84d'], d.boss ? 400 : 220, 200, d.boss ? 12 : 7, 0.6);
+  // 禮物盒怪：打開掉出很多金幣
+  if (d.gift && !opt.noGold) {
+    burst(e.x, cy(e), 14, ['#e8484f', '#7be35a', '#ffd84d', '#ffffff'], 260, 300, 7, 0.7);
+    addText('禮物！+' + Math.round(d.gold * G.goldMul), e.x, cy(e) - 50, '#ffd84d', 24);
+  }
   G.fx.push({ type: 'pop', x: e.x, y: cy(e), life: 0.35, max: 0.35 });
   G.fx.push({ type: 'die', e: Object.assign({}, e), life: d.boss ? 1.2 : 0.4, max: d.boss ? 1.2 : 0.4 });
   if (d.mothSplit) for (const off of [-22, 0, 22]) { const s = spawn('mothlet', false, e.x + off); s.y = s.baseY = Math.max(300, Math.min(480, e.y + (Math.random() - 0.5) * 50)); }
@@ -4400,6 +4636,7 @@ function update(dt) {
   }
   if (G.gearT > 0) G.gearT -= dt;
   if (G.cdSlow > 0) G.cdSlow -= dt;
+  if (G.snowStorm > 0) G.snowStorm -= dt;
   if (G.hourglass > 0) G.hourglass -= dt;
   G.sleepCd -= dt;
   G.mp = Math.min(G.mpMax, G.mp + G.mpRegen * (surge ? 1.5 : 1) * dt);
@@ -4817,6 +5054,42 @@ function bossUpdate(e, dt) {
       wave.forEach((t, i) => spawn(t, false, W + 40 + i * 50));
       addText('齒輪軍團！', e.x, e.y - d.h - 30, '#e0c89a', 28);
     }
+  } else if (d.boss === 11) {
+    // 冰雪麋鹿王：丟冰錐、召喚禮物盒和雪人；第二階段起放暴風雪讓魔法冷卻變慢；第三階段會衝撞城牆
+    if (e.rd === 1) {
+      const mv = 560 * dt; e.x -= mv; e.walk += mv;
+      if (G.fx.length < 380 && Math.random() < 0.6) G.fx.push({ type: 'p', x: e.x + 70, y: 604, vx: 90, vy: -80, g: 300, size: 9, color: '#ffffff', life: 0.5, max: 0.5 });
+      if (e.x <= WALL_X + 150) {
+        e.rd = 2; hitCastle(d.dmg * 2 * (G.xmasBossDmg || 1)); G.castleFlash = 0.3; G.shake = 18; SFX.blast();
+        addText('麋鹿衝撞！', WALL_X + 170, 380, '#ff8a8a', 34);
+      }
+      return;
+    }
+    if (e.rd === 2) { const mv = 280 * dt; e.x = Math.min(960, e.x + mv); e.walk += mv; if (e.x >= 960) e.rd = 0; return; }
+    if (!e.patrol && e.x > 960) { const mv = d.speed * sm * dt; e.x -= mv; e.walk += mv; }
+    else e.patrol = true;
+    if (!e.patrol) return;
+    e.atk -= dt * sm;
+    if (e.atk <= 0) { e.atk = ph === 1 ? 2.6 : ph === 2 ? 2.2 : 2; e.swing = 0.4; shoot(e, 'icicle'); }
+    if (ph >= 2) {
+      e.jamT -= dt;
+      if (e.jamT <= 0) {
+        e.jamT = ph === 3 ? 13 : 16;
+        G.cdSlow = Math.max(G.cdSlow, 4); G.snowStorm = 4;
+        addText('暴風雪！魔法冷卻變慢', WIZ.x + 150, WIZ.y - 210, '#bff0ff', 30);
+        SFX.freeze();
+      }
+    }
+    if (ph === 3) {
+      e.tpT -= dt;
+      if (e.tpT <= 0) { e.tpT = 15; e.rd = 1; addText('麋鹿王要衝過來了！', e.x - 40, e.y - d.h - 30, '#ff8a8a', 30); SFX.roar(); }
+    }
+    if (e.sumT <= 0) {
+      e.sumT = ph === 3 ? 11 : 13;
+      const wave = ph === 1 ? ['gift', 'gift', 'snowman'] : ph === 2 ? ['snowman', 'snowelf', 'snowelf', 'gift'] : ['gift', 'gift', 'snowman', 'snowman', 'snowelf'];
+      wave.forEach((t, i) => spawn(t, false, W + 40 + i * 50));
+      addText('聖誕大軍，出發！', e.x, e.y - d.h - 30, '#bff0ff', 28);
+    }
   } else if (d.boss === 10) {
     // 夢魘之王：五個階段輪流使用反射結界、虛空護盾、封印、再生、墨汁
     if (!e.patrol && e.x > 900) e.x -= d.speed * sm * dt;
@@ -4870,7 +5143,7 @@ function shoot(e, kind) {
   const d = ENEMY[e.type];
   const sx = e.x - (d.boss ? 70 : 22), sy = e.y - (d.boss === 1 ? 120 : d.boss ? 70 : 30);
   const tx = WALL_X - 10 - Math.random() * 50, ty = 420 + Math.random() * 140;
-  const dmg = d.boss ? d.dmg * Math.sqrt(G.hardMul) * (1 + (bossGap(d) - 1) * 0.5) * (G.ease || 1) : d.dmg * G.dmgMul;
+  const dmg = d.boss === 11 ? d.dmg * (G.xmasBossDmg || 1) : d.boss ? d.dmg * Math.sqrt(G.hardMul) * (1 + (bossGap(d) - 1) * 0.5) * (G.ease || 1) : d.dmg * G.dmgMul;
   // 樹根：沿著地面竄向城牆
   if (kind === 'root') { const x0 = e.x - 60, t = 1.8; G.shots.push({ kind, x: x0, y: 600, vx: (WALL_X - x0) / t, vy: 0, g: 0, dmg }); return; }
   if (kind === 'orb' || kind === 'drain' || kind === 'water' || kind === 'ink' || kind === 'gear') {
@@ -5467,6 +5740,33 @@ function finish(win) {
     writeSave(); SFX.lose();
     return;
   }
+  // 聖誕活動：只記活動自己的星星，不影響原本的關卡、星星、等級
+  if (G.xmas) {
+    const k = G.xmas, res = { gold: G.gold, bonus: 0, reward: null };
+    if (win) {
+      const ratio = G.castleHp / G.castleMax;
+      G.stars = ratio >= 0.8 ? 3 : ratio >= 0.45 ? 2 : 1;
+      const first = !save.xmas.clr[k];
+      save.xmas.clr[k] = Math.max(save.xmas.clr[k] || 0, G.stars);
+      res.bonus = Math.round((20 + 5 * xmasRef()) * (first ? 2 : 1));
+      if (!save.xmas.rw[k]) {
+        const r = XMAS_REWARDS[k - 1];
+        save.xmas.rw[k] = true;
+        if (r.gold) save.gold += r.gold;
+        if (r.gear) save[GEAR[r.gear[0]].own][r.gear[1]] = true;
+        res.reward = r;
+      }
+      if (G.castleHp >= G.castleMax) save.perfectWins = (save.perfectWins || 0) + 1;
+      SFX.win();
+      const colors = ['#e8484f', '#7be35a', '#ffd84d', '#ffffff', '#62cfff'];
+      for (let i = 0; i < 90; i++) G.fx.push({ type: 'conf', x: Math.random() * W, y: -20 - Math.random() * 320, vx: (Math.random() - 0.5) * 80,
+        vy: 120 + Math.random() * 160, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10, color: colors[i % 5], life: 4, max: 4 });
+    } else SFX.lose();
+    save.gold += res.gold + res.bonus;
+    writeSave();
+    G.result = res;
+    return;
+  }
   const res = { gold: G.gold, bonus: 0, levelUp: null, learned: [], equipped: [], newSlot: false, spGain: 0 };
   if (win) {
     const ratio = G.castleHp / G.castleMax;
@@ -5880,6 +6180,15 @@ function drawMagicLayer() {
       circ(a.x, a.y, 12); fillStroke('#5a5a7a', 3);
       circ(a.x - 3, a.y - 4, 3.5); ctx.fillStyle = '#c9c9e0'; ctx.fill();
       if (G.fx.length < 380 && Math.random() < 0.4) G.fx.push({ type: 'p', x: a.x + 8, y: a.y - 4, vx: 0, vy: -20, g: 0, size: 6, color: 'rgba(200,190,210,.8)', life: 0.4, max: 0.4 });
+    } else if (a.kind === 'snow') {
+      circ(a.x, a.y, 11); fillStroke('#ffffff', 3);
+      circ(a.x - 3, a.y - 3, 3.5); ctx.fillStyle = '#dff4ff'; ctx.fill();
+    } else if (a.kind === 'icicle') {
+      // 冰雪麋鹿王的冰錐
+      drawGlow(a.x, a.y, 30, '#7af0ff', 0.7);
+      ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(a.vy, a.vx));
+      ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-12, -9); ctx.lineTo(-16, 0); ctx.lineTo(-12, 9); ctx.closePath(); fillStroke('#bff0ff', 3, '#2f7fb0');
+      ctx.restore();
     } else if (a.kind === 'ink') {
       circ(a.x, a.y, 18); fillStroke('#3a2a4a', 3, '#1a1028');
       circ(a.x + 14, a.y - 8, 7); ctx.fillStyle = '#3a2a4a'; ctx.fill(); circ(a.x - 12, a.y + 10, 6); ctx.fill();
@@ -5967,7 +6276,7 @@ function drawHUD() {
   txt(`城堡 ${Math.ceil(G.castleHp)} / ${G.castleMax}` + (G.barrier > 0 ? `  +${Math.ceil(G.barrier)}` : ''), 201, 43, 17, '#fff', 'center', 4);
   // 關卡進度
   rrect(440, 14, 400, 58, 29); fillStroke('rgba(255,246,232,.94)', 4);
-  txt(G.endless ? `無盡模式　第 ${G.wave} 波　（最高 ${save.endlessBest || 0} 波）` : `第 ${G.stage} 關　${L.name}`, 640, 34, 21, OUT);
+  txt(G.endless ? `無盡模式　第 ${G.wave} 波　（最高 ${save.endlessBest || 0} 波）` : G.xmas ? `聖誕活動 ${G.xmas}　${L.name}` : `第 ${G.stage} 關　${L.name}`, 640, 34, 21, OUT);
   const left = G.queue.length + G.enemies.filter(e => e.q).length;
   const done = Math.max(0, Math.min(1, 1 - left / G.total));
   rrect(476, 51, 328, 10, 5); ctx.fillStyle = '#d8cde3'; ctx.fill();
@@ -6052,11 +6361,12 @@ function drawHUD() {
     const p = 2.4 - G.introT;
     ctx.globalAlpha = Math.max(0, Math.min(1, G.introT / 0.5, p / 0.25));
     const x = 640 + Math.max(0, 0.25 - p) * 1600;
-    txt(G.endless ? `第 ${G.wave} 波` : `第 ${G.stage} 關`, x, 285, 66, '#ffe46b', 'center', 12);
+    txt(G.endless ? `第 ${G.wave} 波` : G.xmas ? `聖誕活動 ${G.xmas}` : `第 ${G.stage} 關`, x, 285, 66, '#ffe46b', 'center', 12);
     txt(G.L.name, x, 350, 34, '#ffffff', 'center', 8);
     if (G.endless) { if (G.wave % 5 === 0) txt('BOSS 波！', x, 400, 28, '#ff8a9a', 'center', 6); }
+    else if (G.xmas) txt(`敵人強度配合你的進度（第 ${xmasRef()} 關）` + (save.cleared >= MAX_STAGE ? '，已破關再強一點' : ''), x, 400, 24, '#bff0ff', 'center', 6);
     else if (G.hardMul > 1) txt('破關模式：敵人配合 Lv.' + G.scaleLv + ' 變強，每關都有 BOSS！金幣 ×1.5', x, 400, 24, '#ff8a9a', 'center', 6);
-    if ((G.endless || G.hardMul > 1) && G.evoN) txt(`帶了 ${G.evoN} 個進化魔法：敵人血量 +${Math.round(EVO_HARD.hp * 100 * G.evoN)}%、攻擊 +${Math.round(EVO_HARD.dmg * 100 * G.evoN)}%`, x, 440, 22, '#ffd84d', 'center', 6);
+    if ((G.endless || G.hardMul > 1 || (G.xmas && save.cleared >= MAX_STAGE)) && G.evoN) txt(`帶了 ${G.evoN} 個進化魔法：敵人血量 +${Math.round(EVO_HARD.hp * 100 * G.evoN)}%、攻擊 +${Math.round(EVO_HARD.dmg * 100 * G.evoN)}%`, x, 440, 22, '#ffd84d', 'center', 6);
     ctx.globalAlpha = 1;
   }
   if (G.bossIntro > 0) {
@@ -6223,6 +6533,7 @@ function drawResult() {
     ctx.restore();
     return;
   }
+  if (G.xmas) { drawXmasResult(win, R); ctx.restore(); return; }
   txt(final ? '恭喜通關！' : win ? '守城成功！' : '城堡被攻破了…', 640, 130, 52, win ? '#ffd84d' : '#ff8a8a', 'center', 10);
   if (win) {
     [[560, 222, 34], [640, 206, 44], [720, 222, 34]].forEach(([x, y, r], i) => {
@@ -6268,10 +6579,49 @@ function drawResult() {
   ctx.restore();
 }
 
+// 聖誕活動的結算畫面
+function drawXmasResult(win, R) {
+  const k = G.xmas;
+  txt(win ? '活動關卡過關！' : '城堡被攻破了…', 640, 130, 52, win ? '#ffd84d' : '#ff8a8a', 'center', 10);
+  if (win) {
+    [[560, 222, 34], [640, 206, 44], [720, 222, 34]].forEach(([x, y, r], i) => {
+      const on = i < G.stars, pop = on ? 1 + Math.max(0, Math.sin(Math.min(1, (G.overT - 1.1 - i * 0.2) * 3) * Math.PI)) * 0.25 : 1;
+      drawStar(x, y, r * pop, on ? '#ffd84d' : '#ddd2e6', OUT, 4);
+    });
+    txt(`聖誕活動 ${k}：${G.L.name}`, 640, 284, 24, '#c0303a');
+    txt(`城堡剩餘 ${Math.round(G.castleHp / G.castleMax * 100)}%　擊退 ${G.kills} 名敵人`, 640, 318, 22, OUT);
+    drawCoin(470, 354, 13); txt(`擊倒 +${R.gold}　過關獎勵 +${R.bonus}`, 490, 355, 22, '#c98a00', 'left');
+    if (R.reward) {
+      rrect(390, 384, 500, 150, 22); fillStroke('#fff3f3', 3, '#e8484f');
+      txt('第一次過關獎勵', 640, 410, 22, '#e8484f');
+      const g = R.reward.gear;
+      if (g) {
+        const it = GEAR[g[0]].list.find(x => x.id === g[1]);
+        gearPreview(g[0], it, 470, 500);
+        txt('限定造型：' + it.name, 540, 450, 24, '#c0303a', 'left');
+        txt(it.bonus, 540, 482, 18, '#7a4fe0', 'left');
+        txt(R.reward.gold ? `另外得到 ${R.reward.gold.toLocaleString()} 金幣` : '到城堡工坊「造型」換上吧', 540, 512, 18, '#7a6a8a', 'left');
+      } else { drawCoin(560, 466, 16); txt(`${R.reward.gold.toLocaleString()} 金幣`, 584, 467, 30, '#c98a00', 'left'); }
+    } else txt(save.xmas.clr[k] >= 3 ? '這關已經三星了！' : '再挑戰拿到三顆星吧！', 640, 440, 22, '#7a6a8a');
+    button(368, 572, 170, 60, '再玩一次', restartLevel, { size: 22 });
+    button(555, 572, 170, 60, '活動選單', () => { goState('xmas'); }, { size: 22, color: '#e8484f' });
+    if (k < XMAS_LEVELS.length) button(742, 572, 170, 60, '下一關', () => startXmas(k + 1), { size: 24, color: '#7be35a' });
+    else button(742, 572, 170, 60, '城堡工坊', () => { gearTabOpen(); }, { size: 22, color: '#ff8a3d' });
+  } else {
+    drawWizard(640, 380, 1.2, T, 0, '#9a8fae');
+    txt('提示：' + G.L.hint, 640, 420, 21, OUT);
+    drawCoin(560, 466, 13); txt(`仍獲得 ${R.gold} 金幣`, 580, 467, 22, '#c98a00', 'left');
+    button(360, 560, 170, 64, '城堡工坊', () => { goState('shop'); }, { size: 22, color: '#ff8a3d' });
+    button(555, 560, 170, 64, '活動選單', () => { goState('xmas'); }, { size: 22, color: '#e8484f' });
+    button(750, 560, 170, 64, '再試一次', restartLevel, { size: 22, color: '#7be35a' });
+  }
+}
+
 function renderPlay() {
   ctx.save();
   if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
   drawBg(G.ch); drawClouds(G.ch);
+  if (G.xmas) { drawXmasTree(1180, 606, 1.25); drawXmasTree(360, 606, 0.7); }
   drawCastle(G.castleHp / G.castleMax, G.castleFlash > 0, G.thorns > 0);
   if (G.owlLv > 0) drawOwl(OWL.x, OWL.y, T, G.owlAnim);
   if (G.castAnim > 0) {
@@ -6312,6 +6662,9 @@ function renderPlay() {
     ctx.globalAlpha = 1;
   }
   if (G.hourglass > 0) { ctx.fillStyle = `rgba(255,200,140,${0.13 * Math.min(1, G.hourglass / 0.5)})`; ctx.fillRect(0, 0, W, H); }
+  // 聖誕活動期間下雪；麋鹿王的暴風雪下得更大
+  if (G.snowStorm > 0) { ctx.fillStyle = `rgba(200,235,255,${0.22 * Math.min(1, G.snowStorm)})`; ctx.fillRect(0, 0, W, H); drawSnow(3.2); }
+  else if (G.xmas || xmasOn()) drawSnow(G.xmas ? 1.1 : 0.6);
   if (G.timeStop > 0) {
     ctx.fillStyle = 'rgba(120,90,200,.16)'; ctx.fillRect(0, 0, W, H);
     drawSpellIcon('timestop', 640, 210, 1.6, true);
@@ -6354,6 +6707,11 @@ function renderTitle() {
   txt('～ 守護糖霜城 ～', 700, y0 + 82, 38, '#ffffff', 'center', 8);
   drawWizard(1040, 600, 2.1, T, (T % 3) < 0.4 ? 1 : 0, '#ff8fc8');
   drawOwl(900, 600, T, 0, 1.4);
+  if (xmasOn()) {
+    drawSnow(0.8);
+    rrect(470, 280, 460, 40, 20); ctx.fillStyle = 'rgba(192,48,58,.9)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    txt('★ 聖誕活動進行中！到選關畫面參加 ★', 700, 301, 21, '#ffffff');
+  }
   button(550, 340, 300, 86, '開始冒險', () => { if (isTouch) goFullscreen(); goState('select'); }, { size: 36, color: '#ff8fb8' });
   button(575, 450, 250, 60, '全螢幕', goFullscreen, { size: 24, color: '#a98bff' });
   button(600, 530, 200, 46, '家長設定', () => askParent(() => goState('parent')), { size: 20, color: '#c9bfd3' });
@@ -6363,6 +6721,42 @@ function renderTitle() {
   drawToast();
 }
 
+// 聖誕活動選單
+function drawEnemyIcon(type, x, y, s) {
+  const fake = { type, walk: T * 60, age: T, swing: 0, phase: 1, rd: 0, patrol: true, stun: 0 };
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  DRAWERS[type](fake);
+  ctx.restore();
+}
+function renderXmas() {
+  drawBg(1); drawClouds(1);
+  ctx.fillStyle = 'rgba(30,40,80,.3)'; ctx.fillRect(0, 0, W, H);
+  drawXmasTree(1180, 640, 1.1); drawXmasTree(110, 640, 0.9);
+  drawSnow(1);
+  txt('聖誕活動：冰雪麋鹿王來襲！', 640, 64, 44, '#ffffff', 'center', 10, '#c0303a');
+  txt(`每年 12/1～隔年 1/7 開放　過關拿限定造型　敵人強度配合你的進度（第 ${xmasRef()} 關${save.cleared >= MAX_STAGE ? '，已破關再強一點' : ''}）`, 640, 112, 18, '#ffffff', 'center', 5);
+  const icons = ['gift', 'snowman', 'snowelf', 'gift', 'boss11'];
+  XMAS_LEVELS.forEach((L, i) => {
+    const k = i + 1, x = 66 + i * 232, y = 146, w = 214, h = 420;
+    const open = k === 1 || !!save.xmas.clr[k - 1], st = save.xmas.clr[k] || 0, rw = XMAS_REWARDS[i];
+    rrect(x, y, w, h, 24); fillStroke(open ? '#ffffff' : '#ddd6e6', 4, L.boss ? '#c0303a' : open ? '#3fa05a' : OUT);
+    txt(L.boss ? 'BOSS' : `第 ${k} 關`, x + w / 2, y + 32, 22, L.boss ? '#c0303a' : '#3fa05a');
+    txt(L.name, x + w / 2, y + 66, L.name.length > 5 ? 21 : 24, OUT);
+    if (open) drawEnemyIcon(icons[i], x + w / 2 + (L.boss ? 20 : 0), y + 248, L.boss ? 0.6 : 1.1);
+    else drawLock(x + w / 2, y + 160, 1.6);
+    for (let j = 0; j < 3; j++) drawStar(x + w / 2 - 36 + j * 36, y + 280, 14, j < st ? '#ffd84d' : '#e0d6e8', OUT, 3);
+    rrect(x + 12, y + 302, w - 24, 52, 14); ctx.fillStyle = save.xmas.rw[k] ? '#eef8ee' : '#fff3f3'; ctx.fill();
+    txt(save.xmas.rw[k] ? '獎勵已領取 ✓' : '第一次過關獎勵', x + w / 2, y + 316, 14, save.xmas.rw[k] ? '#3fa05a' : '#e8484f');
+    txt(xmasRewardName(rw), x + w / 2, y + 338, xmasRewardName(rw).length > 10 ? 14 : 17, '#c0303a');
+    if (open) button(x + 22, y + 362, w - 44, 48, st ? '再挑戰' : '出發！', () => startXmas(k), { size: 22, color: L.boss ? '#e8484f' : '#7be35a' });
+    else button(x + 22, y + 362, w - 44, 48, '先通過上一關', () => {}, { size: 17, disabled: true });
+  });
+  button(50, 600, 170, 56, '返回', () => { goState('select'); }, { size: 22, color: '#a98bff' });
+  button(240, 600, 190, 56, '換上限定造型', () => { gearTabOpen('hat'); }, { size: 20, color: '#ff8a3d' });
+  musicButton(1176, 41);
+  soundButton(1236, 41);
+  drawToast();
+}
 function renderSelect() {
   drawBg(0); drawClouds(0); drawCastle(1, false, false);
   panel();
@@ -6383,6 +6777,13 @@ function renderSelect() {
   if (sp.free > 0) { circ(684, 58, 15); fillStroke('#ff5a6a', 3); txt(String(sp.free), 684, 59, 16, '#fff'); }
   button(710, 54, 170, 54, '城堡工坊', () => { goState('shop'); }, { size: 24, color: '#ff8a3d' });
   button(710, 116, 170, 40, '成就', () => { goState('achv'); }, { size: 20, color: '#ffd84d' });
+  // 聖誕活動（12/1～1/7）
+  if (xmasOn()) {
+    if (save.cleared >= XMAS_UNLOCK) {
+      button(530, 116, 160, 40, '聖誕活動', () => { goState('xmas'); }, { size: 20, color: '#e8484f' });
+      if (Object.keys(save.xmas.clr).length < XMAS_LEVELS.length) { circ(684, 120, 13); fillStroke('#7be35a', 3); txt('!', 684, 121, 15, '#fff'); }
+    } else button(530, 116, 160, 40, `聖誕活動（第 ${XMAS_UNLOCK} 關）`, () => {}, { size: 15, disabled: true });
+  }
   const ac = achvClaimable();
   if (ac) { circ(872, 118, 15); fillStroke('#ff5a6a', 3); txt(String(ac), 872, 119, 15, '#fff'); }
   // 有魔法可以進化：魔法書按鈕右上角亮紅點
@@ -6728,7 +7129,7 @@ let gearTab = 'hat';
 function gearPreview(slot, it, x, y) {
   if (slot === 'owl') { drawOwl(x, y - 6, T, 0, 1.6, it); return; }
   const pal = Object.assign({}, slot === 'hat' ? heroPal() : WIZ_PAL);
-  if (slot === 'hat') Object.assign(pal, { hat: it.hat, brim: it.brim }, it.trim ? { trim: it.trim } : {});
+  if (slot === 'hat') Object.assign(pal, { hat: it.hat, brim: it.brim, pom: !!it.pom }, it.trim ? { trim: it.trim } : {});
   else {
     Object.assign(pal, { hat: gearOf('hat').hat, brim: gearOf('hat').brim, staff: it.staff });
     if (it.orb === 'rainbow') { const g = ctx.createLinearGradient(-13, -85, 13, -59); ['#ff6a6a', '#ffb03d', '#ffe46b', '#7be35a', '#62a8ff', '#c9a0ff'].forEach((c, i) => g.addColorStop(i / 5, c)); pal.orb = g; }
@@ -6744,7 +7145,8 @@ function renderSkins() {
     const x = 90 + (i % 4) * 280, y = 170 + Math.floor(i / 4) * 236, own = gearOwned(gearTab, it.id), cur = gearOf(gearTab).id === it.id;
     rrect(x, y, 260, 222, 20); fillStroke(cur ? '#fff3c0' : '#ffffff', cur ? 5 : 3, cur ? '#c98a00' : OUT);
     gearPreview(gearTab, it, x + 130, y + 104);
-    txt(it.name, x + 130, y + 124, 20, it.id === 'gold' ? '#c98a00' : OUT);
+    txt(it.name, x + 130, y + 124, 20, it.id === 'gold' ? '#c98a00' : it.xmas ? '#c0303a' : OUT);
+    if (it.xmas) { rrect(x + 10, y + 10, 64, 24, 12); ctx.fillStyle = '#e8484f'; ctx.fill(); txt('聖誕限定', x + 42, y + 22, 13, '#fff'); }
     wrapText(it.bonus, x + 14, y + 148, 232, 18, 14, '#7a4fe0');
     if (cur) txt('使用中', x + 130, y + 204, 18, '#c98a00');
     else if (own) button(x + 60, y + 186, 140, 30, '換上', () => { save[g.key] = it.id; writeSave(); SFX.buy(); }, { size: 16, color: '#7be35a' });
@@ -6766,6 +7168,7 @@ function renderSkins() {
 // ============================================================
 //  輸入
 // ============================================================
+function gearTabOpen(slot) { shopTab = 2; if (slot) gearTab = slot; goState('shop'); }
 function toLogical(e) {
   const r = cv.getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
@@ -6921,8 +7324,8 @@ function frame(now) {
   else if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
   if (state === 'story') story.shown += dt * 30;
   setMusic(resting() || restDone ? null : state === 'story' ? story.sc.music
-    : state === 'play' ? (G.over ? null : G.boss ? 'boss' : ['grass', 'snow', 'volcano', 'sky', 'void', 'crystal', 'forest', 'ocean', 'clock', 'dream'][G.ch])
-    : 'title');
+    : state === 'play' ? (G.over ? null : G.boss ? 'boss' : G.xmas ? 'xmas' : ['grass', 'snow', 'volcano', 'sky', 'void', 'crystal', 'forest', 'ocean', 'clock', 'dream'][G.ch])
+    : state === 'xmas' ? 'xmas' : 'title');
   ctx.setTransform(K, 0, 0, K, 0, 0);
   if (state === 'title') renderTitle();
   else if (state === 'select') renderSelect();
@@ -6930,6 +7333,7 @@ function frame(now) {
   else if (state === 'saves') renderSaves();
   else if (state === 'shop') renderShop();
   else if (state === 'achv') renderAchv();
+  else if (state === 'xmas') renderXmas();
   else if (state === 'parent') renderParent();
   else if (state === 'story') renderStory();
   else renderPlay();
@@ -6944,6 +7348,7 @@ initCloud();
 // 除錯／自動測試用
 window.__wtd = { startLevel, enterLevel, playStory, update, useSpell, spawn, go: s => { state = s; }, get story() { return story; }, Music, get G() { return G; }, get save() { return save; }, set save(v) { save = v; },
   normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, damage, gearBonus, get rest() { return rest; }, UPGRADES, STORY,
+  XMAS_LEVELS, XMAS_REWARDS, XMAS_TUNE, XMAS_HP, XMAS_BOSS, startXmas, xmasRef, set xmasForce(v) { xmasForce = v; }, bossCurve, drawEnemyIcon,
   EVO, EVO_HARD, evoNeed, evoFee, evoCheck, evolveSpell, isEvo, masteryOf, set bookSel(v) { bookSel = v; }, set bookEvo(v) { bookEvo = v; }, hitCastle };
 })();
 </script>
