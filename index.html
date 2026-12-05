@@ -159,7 +159,62 @@ const SPELLS = [
     desc: '第二個終極魔法，每關只能用一次（按 W）：飛龍、莫恩、影子分身、樹王的祝福、巨妖觸手全部一起登場 8 秒！', up: '夥伴的傷害 +12%' },
 ];
 const SPELL = Object.fromEntries(SPELLS.map(s => [s.id, s]));
-const TYPE_LABEL = { target: '指定目標：先選魔法再點敵人', self: '立即施放：按下按鈕就發動', ult: '終極魔法：每關限用一次' };
+// ---------- 進化魔法：滿級 + 熟練度（累計施放次數）+ 金幣，就能在魔法書進化 ----------
+const EVO = {
+  fire:      { name: '大火球',     desc: '爆炸範圍 +50%、威力 +20%，落地處留下 2 秒火焰地面，持續燒傷地面敵人。' },
+  ice:       { name: '冰晶長槍',   desc: '冰刺變成 14 根，貫穿一整排地面敵人，被打中的敵人凍住 1 秒，威力 +20%。' },
+  bolt:      { name: '雷霆鏈',     desc: '多跳 3 個目標，跳越多次威力也不太會變弱；打中濕透的敵人會再多跳一次。' },
+  barrier:   { name: '星光堡壘',   desc: '護盾量 ×2，護盾被打時把傷害反彈給敵人。' },
+  flamewall: { name: '煉獄之牆',   desc: '持續時間 ×2，穿過的敵人燃燒傷害加倍。' },
+  heal:      { name: '生命之泉',   desc: '治療後，接下來 10 秒城堡持續回復耐久。' },
+  frostnova: { name: '絕對零度',   desc: '範圍 ×2、威力 +20%，凍結時間 +1 秒。' },
+  thunder:   { name: '天雷三連',   desc: '同一點接連落下 3 道雷（第 2、3 道威力 70%）。' },
+  meteor:    { name: '隕石風暴',   desc: '隕石數量 ×2，最後落下一顆巨大隕石，地面、空中一起重創。' },
+  timestop:  { name: '時空靜止',   desc: '暫停時間 +2 秒，暫停期間敵人受到的傷害 +30%。' },
+  dragon:    { name: '黃金神龍',   desc: '助陣時間 +50%，火球變成大範圍的黃金吐息，威力 +20%。' },
+  blizzard:  { name: '冰河時代',   desc: '持續 6 秒變成 9 秒，結束時全場敵人凍住 1.5 秒（重型敵人和 BOSS 除外）。' },
+  storm:     { name: '雷神之怒',   desc: '雷雲會自己飄到敵人最多的地方，劈打速度 ×2。' },
+  starfall:  { name: '銀河終焉',   desc: '傷害 ×1.5，全場敵人暈眩 2 秒（BOSS 不會暈），並回復 50 點魔力。' },
+  missiles:  { name: '星光彈幕',   desc: '飛彈數量 ×2，全部自動追蹤。' },
+  beam:      { name: '極光砲',     desc: '地面和空中兩道光束一起射，不用選高度，持續 2 秒。' },
+  siphon:    { name: '魔力黑洞',   desc: '漩渦停留 3 秒，每秒再吸一次，可吸回的魔力上限 ×2。' },
+  tornado:   { name: '颶風雙捲',   desc: '一次捲出 2 道，吹得更遠；BOSS 雖然吹不動，但會被減速。' },
+  giant:     { name: '薑餅巨王',   desc: '耐久 ×2，倒下時炸成餅乾碎片，重創周圍敵人並讓它們暈眩 2 秒。' },
+  holy:      { name: '審判聖光',   desc: '一次落下 3 道光柱，威力 +20%。' },
+  fairy:     { name: '精靈女王',   desc: '多 2 隻精靈，精靈女王每秒幫城堡回復 0.5% 耐久。' },
+  gravity:   { name: '黑洞',       desc: '持續時間 +2 秒，結束時塌縮爆炸，重創範圍內所有敵人。' },
+  quake:     { name: '地裂天崩',   desc: '3 秒後再來一次餘震，落石也砸得到空中的敵人。' },
+  surge:     { name: '魔力狂潮',   desc: '持續 +3 秒，結束時回復一半魔力。' },
+  rewind:    { name: '時空回溯',   desc: '可以找回最近 10 秒受的傷，被拉回去的敵人暈眩 2 秒。' },
+  comet:     { name: '雙子彗星',   desc: '一次落下 2 顆彗星。' },
+  turret:    { name: '星光要塞',   desc: '射速 ×1.5，每第 5 發射出會爆炸的大星彈，最多同時 4 座。' },
+  mark:      { name: '致命印記',   desc: '增傷再 +20%（BOSS +10%），範圍 ×1.5，持續 12 秒。' },
+  phoenix:   { name: '不死鳥',     desc: '來回衝兩次，城堡修復從 5% 提高到 15%。' },
+  clone:     { name: '雙重幻影',   desc: '出現 2 個影子，各有 50% 威力（升級再提高）。' },
+  vine:      { name: '荊棘森林',   desc: '藤蔓留在地上 6 秒當陷阱，走進來的敵人也會被綁住並中毒。' },
+  spore:     { name: '毒菇王國',   desc: '落地長出一朵大毒菇，留在場上 8 秒，每 2 秒噴一次孢子。' },
+  charm:     { name: '甜蜜軍團',   desc: '魅惑的敵人數量 ×2、範圍變大，被魅惑的敵人攻擊力 +50%。' },
+  mirror:    { name: '萬華鏡結界', desc: '持續 +3 秒，反彈回去的攻擊分裂成 3 道。' },
+  bless:     { name: '世界樹的恩典', desc: '樹根綁住時間 +1 秒，祝福期間城堡受到的傷害 -25%。' },
+  wave:      { name: '海嘯',       desc: '連續捲出 2 波更高的巨浪，空中的敵人也打得到，推得更遠。' },
+  bubble:    { name: '泡泡連環爆', desc: '泡泡破掉時炸到旁邊的敵人，並讓它們濕透，方便接雷電魔法。' },
+  trident:   { name: '海皇之怒',   desc: '落地後產生 3 秒漩渦，把附近敵人吸過來並讓它們濕透。' },
+  whale:     { name: '鯨王',       desc: '鯨魚連續躍出 2 次。' },
+  kcall:     { name: '深淵巨妖王', desc: '多 2 條觸手，拍中的敵人會被抓住 1 秒。' },
+  prism:     { name: '七彩稜鏡',   desc: '分裂成 5 顆，分別帶火、冰、雷、水、毒屬性（每次順序不同），容易觸發組合技。' },
+  hourglass: { name: '永恆沙漏',   desc: '持續 +4 秒，敵人更慢，敵人射來的攻擊直接消失。' },
+  mecha:     { name: '超合金魔像', desc: '每揮 3 拳就發射一次火箭拳，打得到遠方的敵人。' },
+  bell:      { name: '天界鐘聲',   desc: '1 秒後再敲第二聲，暈眩和傷害再發生一次。' },
+  gear:      { name: '發條皇冠',   desc: '其他魔法的冷卻立刻減少 75%，加速時間 +3 秒。' },
+  dream:     { name: '美夢之海',   desc: '範圍 ×1.5，睡眠時間 +1.5 秒，醒來後還會慢吞吞 3 秒。' },
+  river:     { name: '銀河洪流',   desc: '流星數量 ×2，被打中的敵人變慢 2 秒。' },
+  angel:     { name: '熾天使',     desc: '一次射出 3 根羽毛，持續時間 +4 秒。' },
+  miracle:   { name: '星帽傳說',   desc: '夥伴登場時間從 8 秒變成 12 秒，鯨魚和薑餅巨人也一起來。' },
+};
+// 熟練度和費用：冷卻短的常用魔法 300 次、5,000 金幣；冷卻 5～16 秒 100 次、8,000；大魔法 40 次、12,000；終極魔法 30 次、20,000
+function evoNeed(id) { const s = SPELL[id]; return s.type === 'ult' ? 30 : s.cd < 5 ? 300 : s.cd <= 16 ? 100 : 40; }
+function evoFee(id) { const s = SPELL[id]; return s.type === 'ult' ? 20000 : s.cd < 5 ? 5000 : s.cd <= 16 ? 8000 : 12000; }
+const TYPE_LABEL ={ target: '指定目標：先選魔法再點敵人', self: '立即施放：按下按鈕就發動', ult: '終極魔法：每關限用一次' };
 
 // ============================================================
 //  敵人資料
@@ -864,6 +919,7 @@ const defSave = () => ({
   speed: 1, endlessBest: 0, items: {}, itemOn: {}, skin: 'default', skins: {},
   staffSkin: 'candy', staffs: {}, owlSkin: 'coco', owls: {}, comboTotal: 0, goldNote: {},
   killTotal: 0, bossKills: 0, perfectWins: 0, achv: {},
+  mastery: {}, evolved: {}, masteryInit: 1,
 });
 let save = defSave();
 // 把讀到的存檔（本機或雲端）套用成目前進度；t 是最後存檔時間，用來判斷哪份比較新
@@ -876,6 +932,9 @@ function applySave(s) {
   save.items = Object.assign({}, s.items); save.itemOn = Object.assign({}, s.itemOn); save.skins = Object.assign({}, s.skins);
   save.staffs = Object.assign({}, s.staffs); save.owls = Object.assign({}, s.owls); save.goldNote = Object.assign({}, s.goldNote);
   save.achv = Object.assign({}, s.achv);
+  save.mastery = Object.assign({}, s.mastery); save.evolved = Object.assign({}, s.evolved);
+  for (const k of Object.keys(save.mastery)) if (!SPELL[k]) delete save.mastery[k];
+  for (const k of Object.keys(save.evolved)) if (!SPELL[k] || !EVO[k]) delete save.evolved[k];
   // 舊存檔：已經拿到彩虹法杖的，直接裝上彩虹杖
   if (!s.staffSkin && save.hardRewards && save.hardRewards[200]) save.staffSkin = 'rainbow';
   // 別台裝置的版本關卡比較多（例如 100 關）：過關數調成本版最多關，超出的關卡星星不算
@@ -886,6 +945,11 @@ function applySave(s) {
   const needFill = !Array.isArray(s.loadout) || s.loadout.some(id => !SPELL[id]);
   save.loadout = Array.isArray(s.loadout) ? [...s.loadout] : [];
   normalizeLoadout(needFill);
+  // 進化系統推出前沒有記錄施放次數：已經學會的魔法先送一半熟練度
+  if (!s.masteryInit) {
+    for (const sp of SPELLS) if (learned(sp.id)) save.mastery[sp.id] = Math.max(save.mastery[sp.id] || 0, Math.floor(evoNeed(sp.id) / 2));
+    save.masteryInit = 1;
+  }
   return true;
 }
 try { applySave(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) {}
@@ -1008,6 +1072,22 @@ function heroLv() { return Math.min(MAX_STAGE, save.cleared + 1); }
 function slotsFor(lv) { return lv >= 81 ? 8 : lv >= 61 ? 7 : lv >= 30 ? 6 : lv >= 14 ? 5 : lv >= 6 ? 4 : 3; }
 function learned(id) { return heroLv() >= SPELL[id].unlock; }
 function rankOf(id) { return save.ranks[id] || 1; }
+// 進化魔法
+function isEvo(id) { return !!(save.evolved && save.evolved[id]); }
+function spName(id) { return isEvo(id) ? EVO[id].name : SPELL[id].name; }
+function masteryOf(id) { return Math.min(evoNeed(id), (save.mastery && save.mastery[id]) || 0); }
+function evoCheck(id) {
+  const lv = learned(id) && rankOf(id) >= MAX_RANK, ms = masteryOf(id) >= evoNeed(id), gd = save.gold >= evoFee(id);
+  return { lv, ms, gd, ok: !!EVO[id] && !isEvo(id) && lv && ms && gd };
+}
+function evoReadyAny() { return SPELLS.some(s => evoCheck(s.id).ok); }
+function evolveSpell(id) {
+  if (!evoCheck(id).ok) return false;
+  save.gold -= evoFee(id);
+  save.evolved[id] = 1;
+  writeSave();
+  return true;
+}
 function spInfo() {
   const total = (heroLv() - 1) + Object.values(save.stars).filter(s => s >= 3).length;
   const spent = Object.values(save.ranks).reduce((a, r) => a + Math.max(0, r - 1), 0);
@@ -1326,7 +1406,7 @@ function snowflake(x, y, r, color = '#bff0ff') {
   }
 }
 
-function drawSpellIcon(id, x, y, s = 1) {
+function drawSpellIconBase(id, x, y, s = 1) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   switch (id) {
     case 'fire': flame(0, 0, 1); break;
@@ -1535,6 +1615,16 @@ function drawSpellIcon(id, x, y, s = 1) {
       break;
   }
   ctx.restore();
+}
+// 進化魔法的圖示：金色光暈、圖示稍微放大；變成兩個、三個的魔法疊一個小分身；右上角一顆金星
+const EVO_TWIN = { thunder: 1, meteor: 1, missiles: 1, holy: 1, comet: 1, whale: 1, tornado: 1, clone: 1, wave: 1, bell: 1, beam: 1, phoenix: 1 };
+// mode：true＝一律畫原本的圖示，'evo'＝一律畫進化後的圖示（魔法書預覽用）
+function drawSpellIcon(id, x, y, s = 1, mode) {
+  if (mode === true || (mode !== 'evo' && !isEvo(id))) { drawSpellIconBase(id, x, y, s); return; }
+  drawGlow(x, y, 30 * s, '#ffd84d', 0.85);
+  if (EVO_TWIN[id]) { drawSpellIconBase(id, x - 8 * s, y + 6 * s, s * 0.7); drawSpellIconBase(id, x + 5 * s, y - 3 * s, s * 0.9); }
+  else drawSpellIconBase(id, x, y, s * 1.08);
+  drawStar(x + 17 * s, y - 17 * s, 6.5 * s, '#ffd84d', OUT, 2 * s);
 }
 // 齒輪（魔法圖示、背景、敵人共用）
 function drawGear(x, y, r, n, fill, rot = 0, c = ctx, lw = 3) {
@@ -3170,7 +3260,7 @@ let T = 0;
 let buttons = [];
 let resetArmed = 0, respecArmed = 0;
 let afterTap = null;   // 等這次點擊完成後才執行的動作
-let bookSel = 'fire', bookPage = 0, selPage = -1, shopTab = 0, bookCombo = false;
+let bookSel = 'fire', bookPage = 0, selPage = -1, shopTab = 0, bookCombo = false, bookEvo = false, evoFx = null;
 const COMBOS = [
   ['碎冰', '凍住的敵人被火系魔法打中：冰塊碎裂，傷害 ×2。'],
   ['毒爆', '中毒的敵人被火系魔法打中：剩下的毒一次爆開，連周圍敵人一起受傷。'],
@@ -3315,6 +3405,8 @@ function claimHardRewards() {
 }
 // 等級 lv 時的魔法威力倍率（用來把前面的關卡拉到主角目前等級的難度）
 const HARD_FLOOR = 80, HARD_BUDGET = 32000;
+// 自動測試（全部進化、滿級法杖）：破關模式勝率 約 60% → 部分進化 70～80% → 全部進化約 90%；無盡模式 6 波 → 11 波
+const EVO_HARD = { hp: 0.15, dmg: 0.03 };
 // 破關模式每一關的血量微調（用 Lv.100 滿等自動玩家逐關校準）
 // 破關模式最後 10 關的放寬係數（用 Lv.100 滿等自動玩家校準到勝率約 4 成）
 const HARD_EASE = { 91: 0.9, 93: 0.25, 94: 0.75, 95: 0.2, 96: 0.25, 97: 0.25, 98: 0.45, 99: 0.25, 100: 0.55 };
@@ -3376,6 +3468,9 @@ function startLevel(n, endless) {
     boss: null, bossIntro: 0, stars: 0, result: null,
     clone: null, cloneQ: [], mirrorT: 0, mirrorDmg: 0, bless: null, waves: [], whales: [], regrow: [], psnTick: 0.5, inkT: 0, inkBlobs: [],
     ult2Used: false, tents: [], mecha: null, angel: null, rivers: [], hourglass: 0, hourMax: 8, gearT: 0, cdSlow: 0, sleepCd: 0,
+    // 進化魔法
+    evo: Object.assign({}, save.evolved), evoShown: {}, strikes: [], spring: null, after: null, bell2: null, barrierRef: 0, tsAmp: 1,
+    blizEvo: false, hourEvo: false, surgeEvo: false, mirrorEvo: false, fairyQueen: false,
   };
   for (const s of SPELLS) G.cds[s.id] = 0;
   // 造型的附加效果
@@ -3385,6 +3480,10 @@ function startLevel(n, endless) {
   G.mpRegen *= 1 + gb.regen;
   G.goldMul *= 1 + gb.gold;
   G.ultExtra = gb.set ? { starfall: 1, miracle: 1 } : {};
+  // 進化魔法讓主角變強：破關模式、無盡模式的敵人跟著變強（一般模式不變）
+  // 出戰欄裡每個進化魔法（加上已進化的終極魔法）讓敵人血量 +EVO_HARD.hp
+  G.evoN = G.loadout.filter(id => G.evo[id]).length + ['starfall', 'miracle'].filter(id => G.evo[id] && learned(id)).length;
+  if ((hm > 1 || endless) && G.evoN) { G.hpMul *= 1 + EVO_HARD.hp * G.evoN; G.dmgMul *= 1 + EVO_HARD.dmg * G.evoN; }
   if (endless) { G.baseHp = G.hpMul; G.baseDmg = G.dmgMul; }
   useItems();
   P.down = false;
@@ -3500,7 +3599,7 @@ const DMG_COLOR = { fire: '#ffb03d', ice: '#a8ecff', bolt: '#fff36b', meteor: '#
   missile: '#fff07a', tornado: '#8fe8c8', quake: '#e8b878', fairy: '#9ff0c8',
   dragon: '#ff8a5a', moen: '#c9a0ff', siphon: '#7ad7ff', giant: '#d9a066', comet: '#8fd8ff', turret: '#ff8fc8', phoenix: '#ffb03d',
   charm: '#ff8fc8', mirror: '#bfe8ff', wave: '#4fb8ff', bubble: '#9fe6ff', trident: '#ffd84d', whale: '#62a8ff', ally: '#ff8fc8',
-  toxic: '#b77ae0', kcall: '#ff8fd0', mecha: '#d9a066', bell: '#ffe46b', dream: '#c9b8ff', river: '#8fd8ff', angel: '#fff3a8' };
+  toxic: '#b77ae0', kcall: '#ff8fd0', gravity2: '#c9a0ff', mecha: '#d9a066', bell: '#ffe46b', dream: '#c9b8ff', river: '#8fd8ff', angel: '#fff3a8' };
 // 持續傷害：不跳數字、不擊退
 const DOT = { flame: 1, blizzard: 1, gravity: 1, holy: 1, beam: 1, vine: 1, poison: 1 };
 function damage(e, amt, kind) {
@@ -3610,6 +3709,8 @@ function damage(e, amt, kind) {
     }
   }
   if (e.mark > 0) amt *= e.markAmp;
+  // 時空靜止：暫停期間敵人受到的傷害 +30%
+  if (G.timeStop > 0 && G.tsAmp > 1) amt *= G.tsAmp;
   // 造型加成：屬性、全部魔法、終極魔法、組合技
   if (G.bon) { const el = ELEM[kind]; amt *= 1 + G.bon.all + (el ? G.bon[el] : 0) + (kind === 'star' ? G.bon.ult : 0) + (combo ? G.bon.combo : 0); }
   e.hp -= amt; e.flash = 0.1;
@@ -3682,9 +3783,16 @@ function kill(e, opt = {}) {
 }
 function hitCastle(dmg) {
   if (G.angel) dmg *= 0.5;
+  // 世界樹的恩典：祝福期間城堡受到的傷害 -25%
+  if (G.bless && G.bless.evo) dmg *= 0.75;
   if (G.barrier > 0) {
     const a = Math.min(G.barrier, dmg); G.barrier -= a; dmg -= a;
     burst(WALL_X + 10, 470 + Math.random() * 100, 3, ['#c9a8ff', '#ffffff'], 120, 0, 5, 0.4);
+    // 星光堡壘：把擋下的傷害反彈給最近的敵人
+    if (G.barrierRef && a > 0) {
+      const t = nearestEnemy(WALL_X + 120, 480, 2000);
+      if (t) G.feathers.push({ x: WALL_X + 20, y: 470 + Math.random() * 100, id: t.id, dmg: G.barrierRef * 0.5 + a * 2, life: 3, kind: 'mirror' });
+    }
     if (dmg <= 0) return;
   }
   G.castleHp = Math.max(0, G.castleHp - dmg);
@@ -3702,7 +3810,7 @@ function hitCastle(dmg) {
 function useSpell(id, x, y, silent, free, cloneMul) {
   const sp = SPELL[id];
   if (!G || G.over || G.paused || !sp) return false;
-  const copy = cloneMul != null;
+  const copy = cloneMul != null, ev = !!(G.evo && G.evo[id]);
   if (!free && !copy) {
     if (!learned(id)) return false;
     if (sp.type === 'ult') {
@@ -3725,51 +3833,64 @@ function useSpell(id, x, y, silent, free, cloneMul) {
     if (!target) { if (!silent) msg('沒有目標'); return false; }
   }
   if (id === 'charm' || id === 'bubble') {
-    const R = id === 'charm' ? 150 : 130, dist = e => Math.hypot(e.x - x, cy(e) - y);
+    const R = id === 'charm' ? (ev ? 200 : 150) : 130, dist = e => Math.hypot(e.x - x, cy(e) - y);
     pool = G.enemies.filter(e => !e.dead && !e.stealth && !(e.charm > 0) && !(e.bub > 0) && !(e.sub > 0)
       && !(id === 'charm' && (ENEMY[e.type].boss || e.type === 'tentacle')) && dist(e) < R + ENEMY[e.type].r).sort((a, b) => dist(a) - dist(b));
     if (!pool.length) { if (!silent) msg('沒有目標'); return false; }
   }
   const r = rankOf(id), mul = G.power * (1 + BAL.rankBonus * (r - 1)) * (copy ? cloneMul : 1), dmg = sp.dmg * mul;
   G.mp -= cost; if (!free && !copy) G.cds[id] = sp.cd * (1 - (G.bon ? G.bon.cd : 0));
-  if (!copy) { G.castAnim = 0.28; G.castColor = sp.color; }
+  // 熟練度：自己施放才算（分身、祕技不算）
+  if (!free && !copy) save.mastery[id] = Math.min(9999, (save.mastery[id] || 0) + 1);
+  if (!copy) { G.castAnim = 0.28; G.castColor = ev ? '#ffd84d' : sp.color; }
+  // 進化魔法：大魔法每次、小魔法每關第一次，在法師頭上顯示新名字
+  if (ev && !copy && !EVO_OWN_TEXT[id] && (sp.cd >= 6 || sp.type === 'ult' || !G.evoShown[id])) {
+    G.evoShown[id] = 1;
+    addText(EVO[id].name + '！', WIZ.x + 150, WIZ.y - 250, '#ffd84d', 30);
+  }
   const tip = copy ? { x: CLONE_POS.x + 44, y: CLONE_POS.y - 100 } : staffTip();
   // 影子分身在場時，指定目標魔法會被它跟著再放一次
-  if (!copy && !free && G.clone && sp.type === 'target' && id !== 'giant' && id !== 'turret') G.cloneQ.push({ id, x, y, t: 0.25, pow: G.clone.pow });
-  burst(tip.x, tip.y, 8, [sp.color, '#ffffff'], 140, 0, 5, 0.35);
+  if (!copy && !free && G.clone && sp.type === 'target' && id !== 'giant' && id !== 'turret') {
+    G.cloneQ.push({ id, x, y, t: 0.25, pow: G.clone.pow });
+    if (G.clone.twin) G.cloneQ.push({ id, x, y, t: 0.45, pow: G.clone.pow, twin: true });
+  }
+  burst(tip.x, tip.y, 8, ev ? ['#ffd84d', sp.color, '#ffffff'] : [sp.color, '#ffffff'], 140, 0, 5, 0.35);
   const gx = Math.max(WALL_X + 70, x || 0);
   switch (id) {
     case 'fire':
-      G.projs.push({ x: tip.x, y: tip.y, tx: x, ty: y, dmg, R: 46 + 4 * (r - 1) });
+      if (ev) G.projs.push({ x: tip.x, y: tip.y, tx: x, ty: y, dmg: dmg * 1.2, R: (46 + 4 * (r - 1)) * 1.5, big: true, burn: dmg * 0.4 });
+      else G.projs.push({ x: tip.x, y: tip.y, tx: x, ty: y, dmg, R: 46 + 4 * (r - 1) });
       SFX.fire(); break;
     case 'ice': {
       const hit = new Set();
       G.fx.push({ type: 'shard', x0: tip.x, y0: tip.y, x1: gx - 60, y1: 616, life: 0.14, max: 0.14 });
-      for (let i = 0; i < 8; i++) G.spikes.push({ x: gx - 60 + i * 45, delay: 0.14 + i * 0.05, hit, dmg, slowT: 3 + 0.5 * (r - 1) });
+      const ns = ev ? 14 : 8;
+      for (let i = 0; i < ns; i++) G.spikes.push({ x: gx - 60 + i * 45, delay: 0.14 + i * 0.05, hit, dmg: ev ? dmg * 1.2 : dmg, slowT: 3 + 0.5 * (r - 1), frz: ev ? 1 : 0 });
       SFX.ice(); break;
     }
-    case 'bolt': castChain(target, dmg, 5 + Math.floor((r - 1) / 2)); break;
+    case 'bolt': castChain(target, dmg, 5 + Math.floor((r - 1) / 2) + (ev ? 3 : 0), ev); break;
     case 'barrier':
-      G.barrier = Math.max(G.barrier, Math.round(G.castleMax * 0.18 * (1 + 0.2 * (r - 1))));
-      G.barrierT = 8;
+      G.barrier = Math.max(G.barrier, Math.round(G.castleMax * 0.18 * (1 + 0.2 * (r - 1)) * (ev ? 2 : 1)));
+      G.barrierT = 8; G.barrierRef = ev ? 30 * mul : 0;
       burst(140, 470, 20, ['#c9a8ff', '#ffffff'], 260, 0, 6, 0.6);
       SFX.shield(); break;
     case 'flamewall':
-      G.zones.push({ kind: 'flame', x: Math.min(gx, W - 60), t: 5 + 0.5 * (r - 1), max: 5 + 0.5 * (r - 1), dps: dmg, tick: 0 });
+      G.zones.push({ kind: 'flame', x: Math.min(gx, W - 60), t: (5 + 0.5 * (r - 1)) * (ev ? 2 : 1), max: (5 + 0.5 * (r - 1)) * (ev ? 2 : 1), dps: ev ? dmg * 2 : dmg, tick: 0, evo: ev });
       SFX.fire(); break;
     case 'heal': {
       const amt = Math.round(G.castleMax * 0.15 * (1 + 0.2 * (r - 1)));
       G.castleHp = Math.min(G.castleMax, G.castleHp + amt * (1 + G.bon.heal));
       addText('+' + amt, 140, 420, '#7be38a', 32);
+      if (ev) G.spring = { t: 10, rate: 0.008 * (1 + 0.2 * (r - 1)), leaf: 0 };
       for (let i = 0; i < 16; i++) G.fx.push({ type: 'p', x: 30 + Math.random() * 220, y: 600 - Math.random() * 220, vx: 0, vy: -60, g: -40, size: 6, color: i % 2 ? '#7be38a' : '#ffffff', life: 0.9, max: 0.9 });
       SFX.heal(); break;
     }
     case 'frostnova': {
-      const R = 120;
+      const R = ev ? 240 : 120;
       for (const e of G.enemies) {
         if (e.dead || Math.hypot(e.x - x, cy(e) - y) > R + ENEMY[e.type].r) continue;
-        damage(e, dmg, 'ice');
-        if (!e.dead) { const ft = 1.6 + 0.3 * (r - 1) + G.bon.frz; applyStun(e, ft); if (e.stun > 0) e.frz = e.stun; }
+        damage(e, ev ? dmg * 1.2 : dmg, 'ice');
+        if (!e.dead) { const ft = 1.6 + 0.3 * (r - 1) + G.bon.frz + (ev ? 1 : 0); applyStun(e, ft); if (e.stun > 0) e.frz = e.stun; }
       }
       G.fx.push({ type: 'ring', x, y, r: R, life: 0.4, max: 0.4, color: '#9fe6ff' });
       burst(x, y, 22, ['#ffffff', '#bff0ff', '#62cfff'], 320, 100, 6, 0.6);
@@ -3783,47 +3904,50 @@ function useSpell(id, x, y, silent, free, cloneMul) {
       G.fx.push({ type: 'screen', life: 0.15, max: 0.15 });
       burst(target.x, cy(target), 14, ['#fff36b', '#ffffff'], 300, 0, 6, 0.4);
       G.shake = Math.max(G.shake, 9);
+      if (ev) for (const dl of [0.35, 0.7]) G.strikes.push({ x: target.x, y: cy(target), delay: dl, dmg: dmg * 0.7 });
       SFX.thunder(); break;
     case 'meteor': {
-      const n = 6 + (r - 1);
-      for (let i = 0; i < n; i++) G.meteors.push({ tx: Math.max(WALL_X + 50, gx + (Math.random() - 0.5) * 260), delay: i * 0.16, t: 0, dmg });
+      const n = (6 + (r - 1)) * (ev ? 2 : 1);
+      for (let i = 0; i < n; i++) G.meteors.push({ tx: Math.max(WALL_X + 50, gx + (Math.random() - 0.5) * 260), delay: i * (ev ? 0.1 : 0.16), t: 0, dmg: ev ? dmg * 0.8 : dmg });
+      if (ev) G.meteors.push({ tx: Math.max(WALL_X + 80, gx), delay: n * 0.1 + 0.3, t: 0, dmg: dmg * 3, big: true });
       SFX.fire(); break;
     }
     case 'timestop':
-      G.timeStop = 3 + 0.5 * (r - 1);
+      G.timeStop = 3 + 0.5 * (r - 1) + (ev ? 2 : 0); G.tsAmp = ev ? 1.3 : 1;
       eraseBossHistory();
       G.fx.push({ type: 'ring', x: 640, y: 360, r: 700, life: 0.6, max: 0.6, color: '#d0a8ff' });
       SFX.timestop(); break;
     case 'blizzard':
-      G.blizzard = 6; G.blizDps = dmg; G.blizTick = 0;
+      G.blizzard = ev ? 9 : 6; G.blizDps = dmg; G.blizTick = 0; G.blizEvo = ev;
       SFX.freeze(); break;
     case 'storm':
-      G.zones.push({ kind: 'storm', x: Math.min(Math.max(x, WALL_X + 60), W - 60), t: 8, max: 8, iv: 0.7, timer: 0.4, dmg });
+      G.zones.push({ kind: 'storm', x: Math.min(Math.max(x, WALL_X + 60), W - 60), t: 8, max: 8, iv: ev ? 0.35 : 0.7, timer: 0.4, dmg, follow: ev, seek: 0 });
       SFX.zap(); break;
     case 'starfall':
       G.ultUsed = true;
-      G.starfall = { t: 0, dmg, hit: false };
+      G.starfall = { t: 0, dmg: ev ? dmg * 1.5 : dmg, hit: false, evo: ev };
       SFX.star(); break;
     case 'missiles': {
-      const n = 5 + Math.floor((r - 1) / 2);
+      const n = (5 + Math.floor((r - 1) / 2)) * (ev ? 2 : 1);
       const dist = e => Math.hypot(e.x - x, cy(e) - y);
       const pool = G.enemies.filter(e => foe(e) && dist(e) < 260).sort((a, b) => dist(a) - dist(b));
       for (let i = 0; i < n; i++) {
         const t = pool.length ? pool[i % pool.length] : null;
-        const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.35;
-        G.missiles.push({ x: tip.x, y: tip.y, vx: Math.cos(a) * 420 + 200, vy: Math.sin(a) * 420, tid: t ? t.id : -1, tx: x, ty: y, dmg, life: 3, delay: i * 0.05 });
+        const a = -Math.PI / 2 + (i - (n - 1) / 2) * (ev ? 0.2 : 0.35);
+        G.missiles.push({ x: tip.x, y: tip.y, vx: Math.cos(a) * 420 + 200, vy: Math.sin(a) * 420, tid: t ? t.id : -1, tx: x, ty: y, dmg: ev ? dmg * 0.75 : dmg, life: 3, delay: i * (ev ? 0.03 : 0.05) });
       }
       SFX.missile(); break;
     }
     case 'dragon': {
-      G.ally = { t: 10 + (r - 1), x: -140, y: 240, atk: 0.9, dmg, age: 0, swing: 0, calm: true };
-      addText('黑翼飛龍，參上！', 520, 170, '#ffe46b', 32);
+      G.ally = { t: (10 + (r - 1)) * (ev ? 1.5 : 1), x: -140, y: 240, atk: 0.9, dmg: ev ? dmg * 1.2 : dmg, age: 0, swing: 0, calm: true, gold: ev };
+      addText(ev ? '黃金神龍，降臨！' : '黑翼飛龍，參上！', 520, 170, '#ffe46b', 32);
       G.shake = Math.max(G.shake, 8);
       SFX.roar(); break;
     }
     case 'beam':
       // 點地面就貼著地面掃，點天空就掃那個高度
-      G.zones.push({ kind: 'beam', y: y > 500 ? 560 : Math.max(240, y), t: 1, max: 1, dps: dmg, tick: 0, half: 46 + 4 * (r - 1) });
+      if (ev) for (const by of [560, y > 500 ? 380 : Math.max(240, y)]) G.zones.push({ kind: 'beam', y: by, t: 2, max: 2, dps: dmg, tick: 0, half: 46 + 4 * (r - 1), evo: true });
+      else G.zones.push({ kind: 'beam', y: y > 500 ? 560 : Math.max(240, y), t: 1, max: 1, dps: dmg, tick: 0, half: 46 + 4 * (r - 1) });
       G.shake = Math.max(G.shake, 4);
       SFX.holy(); break;
     case 'siphon': {
@@ -3833,26 +3957,28 @@ function useSpell(id, x, y, silent, free, cloneMul) {
         if (e.dead || Math.hypot(e.x - x, cy(e) - y) > R + ENEMY[e.type].r) continue;
         damage(e, dmg, 'siphon'); n++;
       }
-      const gain = Math.min(40 + 5 * (r - 1), n * 5);
+      const cap = (40 + 5 * (r - 1)) * (ev ? 2 : 1), gain = Math.min(cap, n * 5);
       if (gain > 0) { G.mp = Math.min(G.mpMax, G.mp + gain); addText('+' + gain + ' 魔力', WIZ.x + 70, WIZ.y - 190, '#7ad7ff', 28); }
+      if (ev) G.zones.push({ kind: 'siphon', x, y, t: 3, max: 3, tick: 1, dmg, left: cap - gain });
       G.fx.push({ type: 'ring', x, y, r: R, life: 0.4, max: 0.4, color: '#7ad7ff' });
       for (let i = 0; i < 14; i++) G.fx.push({ type: 'p', x: x + (Math.random() - 0.5) * 120, y: y + (Math.random() - 0.5) * 80, vx: (WIZ.x - x) * 1.5, vy: (WIZ.y - 120 - y) * 1.5, g: 0, size: 6, color: i % 2 ? '#7ad7ff' : '#ffffff', life: 0.6, max: 0.6 });
       SFX.surge(); break;
     }
     case 'giant': {
       const hp = Math.round(G.castleMax * 0.5 * (1 + 0.2 * (r - 1)));
-      G.wall = { x: Math.min(Math.max(x, WALL_X + 140), W - 120), hp, max: hp, t: 12, dmg, atk: 0.5, swing: 0 };
+      G.wall = { x: Math.min(Math.max(x, WALL_X + 140), W - 120), hp: hp * (ev ? 2 : 1), max: hp * (ev ? 2 : 1), t: 12, dmg, atk: 0.5, swing: 0, evo: ev };
       burst(G.wall.x, 590, 16, ['#c98a4a', '#fff6e8', '#ff8fc8'], 240, 400, 7, 0.6);
       SFX.blast(); break;
     }
     case 'rewind': {
-      const best = Math.max(G.castleHp, ...G.hist);
-      const heal = Math.min(best - G.castleHp, G.castleMax * (0.25 + 0.05 * (r - 1)));
+      const best = Math.max(G.castleHp, ...(ev ? G.hist : G.hist.slice(-12)));
+      const heal = Math.min(best - G.castleHp, G.castleMax * (0.25 + 0.05 * (r - 1)) * (ev ? 1.5 : 1));
       if (heal >= 1) { G.castleHp += heal; addText('+' + Math.round(heal), 140, 420, '#ffd6a5', 32); }
       for (const e of G.enemies) {
         const d = ENEMY[e.type];
         if (e.dead || d.boss) continue;
         e.x = Math.min(W - 10, e.x + (d.heavy ? 100 : 260));
+        if (ev) applyStun(e, 2);
         burst(e.x, cy(e), 3, ['#ffd6a5', '#ffffff'], 100, 0, 4, 0.4);
       }
       G.shots = [];
@@ -3862,75 +3988,72 @@ function useSpell(id, x, y, silent, free, cloneMul) {
     }
     case 'comet':
       G.comets.push({ x: Math.max(WALL_X + 40, x), y: Math.min(y, 590), t: 0, dur: 1.2, dmg, R: 170 + 10 * (r - 1) });
+      if (ev) { const cx2 = Math.max(WALL_X + 40, x) + 210 > W - 40 ? Math.max(WALL_X + 40, x) - 210 : Math.max(WALL_X + 40, x) + 210; G.comets.push({ x: cx2, y: Math.min(y, 590), t: -0.45, dur: 1.2, dmg, R: 170 + 10 * (r - 1) }); }
       SFX.wind(); break;
     case 'turret': {
       const t = 15 + (r - 1);
-      G.turrets.push({ x: Math.min(Math.max(x, WALL_X + 70), 1060), t, max: t, cd: 0.3, dmg });
-      if (G.turrets.length > 3) G.turrets.shift();
+      G.turrets.push({ x: Math.min(Math.max(x, WALL_X + 70), 1060), t, max: t, cd: 0.3, dmg, evo: ev, shots: 0 });
+      if (G.turrets.length > (ev ? 4 : 3)) G.turrets.shift();
       burst(Math.min(Math.max(x, WALL_X + 70), 1060), 590, 12, ['#ff8fc8', '#ffffff', '#a98bff'], 220, 400, 6, 0.5);
       SFX.buy(); break;
     }
     case 'mark': {
-      const R = 110, amp = 1.35 + 0.05 * (r - 1);
+      const R = ev ? 165 : 110, amp = 1.35 + 0.05 * (r - 1);
       for (const e of G.enemies) {
         if (e.dead || Math.hypot(e.x - target.x, cy(e) - cy(target)) > R + ENEMY[e.type].r) continue;
-        e.mark = 8; e.markAmp = amp;
+        e.mark = ev ? 12 : 8; e.markAmp = amp + (ev ? (ENEMY[e.type].boss ? 0.1 : 0.2) : 0);
         burst(e.x, cy(e), 4, ['#ff6a6a', '#ffffff'], 120, 0, 4, 0.4);
       }
       addText('弱點！', target.x, target.y - ENEMY[target.type].h - 20, '#ff6a6a', 28);
       SFX.crack(); break;
     }
     case 'phoenix': {
-      const amt = Math.round(G.castleMax * 0.05 * (1 + 0.2 * (r - 1)));
+      const amt = Math.round(G.castleMax * (ev ? 0.15 : 0.05) * (1 + 0.2 * (r - 1)));
       G.castleHp = Math.min(G.castleMax, G.castleHp + amt * (1 + G.bon.heal));
       addText('+' + amt, 140, 420, '#ffb03d', 30);
-      G.phoenix = { x: WALL_X - 60, t: 0, dmg, hit: new Set() };
+      G.phoenix = { x: WALL_X - 60, t: 0, dmg, hit: new Set(), passes: ev ? 2 : 1, evo: ev };
       SFX.star(); break;
     }
     case 'tornado': {
       const t = 2.5 + 0.25 * (r - 1);
-      G.zones.push({ kind: 'tornado', x: Math.max(WALL_X + 80, x), t, max: t, dmg, tick: 0 });
+      G.zones.push({ kind: 'tornado', x: Math.max(WALL_X + 80, x), t, max: t, dmg, tick: 0, evo: ev });
+      if (ev) G.zones.push({ kind: 'tornado', x: Math.max(WALL_X + 80, x) - 110, t: t + 0.7, max: t + 0.7, dmg, tick: 0.1, evo: true });
       SFX.wind(); break;
     }
     case 'holy':
-      G.zones.push({ kind: 'holy', x: Math.max(WALL_X + 40, x), t: 2, max: 2, dps: dmg, tick: 0 });
+      if (ev) for (const off of [-130, 0, 130]) G.zones.push({ kind: 'holy', x: Math.max(WALL_X + 40, x + off), t: 2, max: 2, dps: dmg * 1.2, tick: 0, evo: true });
+      else G.zones.push({ kind: 'holy', x: Math.max(WALL_X + 40, x), t: 2, max: 2, dps: dmg, tick: 0 });
       SFX.holy(); break;
     case 'fairy': {
-      const n = 3 + (r >= 3 ? 1 : 0) + (r >= 5 ? 1 : 0);
-      G.fairyT = 12; G.fairies = [];
+      const n = 3 + (r >= 3 ? 1 : 0) + (r >= 5 ? 1 : 0) + (ev ? 2 : 0);
+      G.fairyT = 12; G.fairies = []; G.fairyQueen = ev;
       for (let i = 0; i < n; i++) G.fairies.push({ ph: i * Math.PI * 2 / n, cd: 0.3 + i * 0.15, dmg, x: WIZ.x, y: WIZ.y - 120 });
       SFX.heal(); break;
     }
     case 'gravity': {
-      const t = 3 + 0.5 * (r - 1);
-      G.zones.push({ kind: 'gravity', x: Math.max(WALL_X + 80, x), y: Math.min(y, 560), t, max: t, dps: dmg, tick: 0 });
+      const t = 3 + 0.5 * (r - 1) + (ev ? 2 : 0);
+      G.zones.push({ kind: 'gravity', x: Math.max(WALL_X + 80, x), y: Math.min(y, 560), t, max: t, dps: dmg, tick: 0, bh: ev });
       SFX.timestop(); break;
     }
     case 'quake':
-      for (const e of G.enemies) {
-        if (e.dead || ENEMY[e.type].air) continue;
-        damage(e, dmg, 'quake');
-        if (!e.dead) applyStun(e, 1.5 + 0.2 * (r - 1));
-      }
-      G.shake = 18;
-      for (let i = 0; i < 10; i++) burst(300 + i * 100, 610, 4, ['#d9a066', '#a8703f', '#ffffff'], 200, 600, 7, 0.7);
-      G.fx.push({ type: 'quake', life: 0.8, max: 0.8 });
-      SFX.quake(); break;
+      quakeHit(dmg, 1.5 + 0.2 * (r - 1), ev);
+      if (ev) G.after = { t: 3, dmg: dmg * 0.7, st: 1.5 + 0.2 * (r - 1) };
+      break;
     case 'surge':
-      G.surge = 8 + (r - 1);
+      G.surge = 8 + (r - 1) + (ev ? 3 : 0); G.surgeEvo = ev;
       burst(WIZ.x, WIZ.y - 60, 24, ['#7ad7ff', '#ffffff'], 300, 0, 7, 0.6);
       SFX.surge(); break;
     // ---------- 第二部的魔法 ----------
     case 'clone': {
       const t = 10 + (r - 1);
-      G.clone = { t, max: t, pow: 0.6 + 0.08 * (r - 1), age: 0, cast: 0 };
-      addText('影子分身！', WIZ.x + 140, WIZ.y - 210, '#d0a8ff', 30);
+      G.clone = ev ? { t, max: t, pow: 0.5 + 0.04 * (r - 1), age: 0, cast: 0, cast2: 0, twin: true } : { t, max: t, pow: 0.6 + 0.08 * (r - 1), age: 0, cast: 0 };
+      addText(ev ? '雙重幻影！' : '影子分身！', WIZ.x + 140, WIZ.y - 210, '#d0a8ff', 30);
       burst(CLONE_POS.x, CLONE_POS.y - 60, 22, ['#b05aff', '#2b1f48', '#ffffff'], 260, 0, 7, 0.5);
       SFX.poof(); break;
     }
     case 'vine': {
-      const t = 3 + 0.3 * (r - 1);
-      G.zones.push({ kind: 'vine', x: Math.min(gx, W - 60), t, max: t, dps: dmg, tick: 0, rootT: t });
+      const t = 3 + 0.3 * (r - 1) + (ev ? 3 : 0);
+      G.zones.push({ kind: 'vine', x: Math.min(gx, W - 60), t, max: t, dps: dmg, tick: 0, rootT: t, evo: ev });
       for (const e of G.enemies) {
         const d = ENEMY[e.type];
         if (e.dead || d.air || e.charm > 0 || Math.abs(e.x - Math.min(gx, W - 60)) > 130) continue;
@@ -3945,14 +4068,15 @@ function useSpell(id, x, y, silent, free, cloneMul) {
         if (e.dead || e.charm > 0 || Math.hypot(e.x - x, cy(e) - y) > R + ENEMY[e.type].r) continue;
         e.psn = 6 + G.bon.psnT; e.psnDps = Math.max(e.psnDps, dmg);
       }
+      if (ev) G.zones.push({ kind: 'shroom', x: Math.min(Math.max(x, WALL_X + 70), W - 60), t: 8, max: 8, tick: 2, dps: dmg });
       G.fx.push({ type: 'ring', x, y, r: R, life: 0.4, max: 0.4, color: '#b77ae0' });
       for (let i = 0; i < 18; i++) G.fx.push({ type: 'p', x: x + (Math.random() - 0.5) * 160, y: y + (Math.random() - 0.5) * 120, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 40, g: 0, size: 9, color: i % 3 ? '#b77ae0' : '#d9b8ff', life: 1, max: 1 });
       SFX.poof(); break;
     }
     case 'charm': {
-      const n = 3 + (r >= 3 ? 1 : 0) + (r >= 5 ? 1 : 0), t = 8 + (r - 1);
+      const n = (3 + (r >= 3 ? 1 : 0) + (r >= 5 ? 1 : 0)) * (ev ? 2 : 1), t = 8 + (r - 1);
       for (const e of pool.slice(0, n)) {
-        e.charm = t; e.atk = 0.4; e.stun = 0;
+        e.charm = t; e.atk = 0.4; e.stun = 0; e.charmAmp = ev ? 1.5 : 1;
         drawHeartFx(e.x, cy(e) - 30);
         addText('變成夥伴了！', e.x, e.y - ENEMY[e.type].h - 20, '#ff8fc8', 20);
       }
@@ -3960,31 +4084,32 @@ function useSpell(id, x, y, silent, free, cloneMul) {
       SFX.heal(); break;
     }
     case 'mirror':
-      G.mirrorT = 6 + (r - 1); G.mirrorDmg = dmg;
+      G.mirrorT = 6 + (r - 1) + (ev ? 3 : 0); G.mirrorDmg = dmg; G.mirrorEvo = ev;
       burst(WALL_X + 24, 480, 20, ['#bfe8ff', '#ffffff'], 240, 0, 6, 0.5);
       SFX.shield(); break;
     case 'bless': {
-      const t = 2 + 0.25 * (r - 1);
+      const t = 2 + 0.25 * (r - 1) + (ev ? 1 : 0);
       for (const e of G.enemies) {
         const d = ENEMY[e.type];
         if (e.dead || d.air || e.charm > 0) continue;
         if (d.boss) e.slow = Math.max(e.slow, t); else e.root = Math.max(e.root, t);
         burst(e.x, e.y - 10, 4, ['#8a5a32', '#5ac85a'], 120, 300, 5, 0.4);
       }
-      G.bless = { t: 8, rate: 0.015 * (1 + 0.2 * (r - 1)), leaf: 0 };
-      addText('樹王的祝福！', 640, 220, '#7be38a', 34);
+      G.bless = { t: 8, rate: 0.015 * (1 + 0.2 * (r - 1)), leaf: 0, evo: ev };
+      addText(ev ? '世界樹的恩典！' : '樹王的祝福！', 640, 220, '#7be38a', 34);
       G.shake = Math.max(G.shake, 8);
       SFX.heal(); break;
     }
     case 'wave':
-      G.waves.push({ x: WALL_X - 20, dmg, push: 200 + 20 * (r - 1), hit: new Set() });
+      if (ev) for (const off of [0, 460]) G.waves.push({ x: WALL_X - 20 - off, dmg, push: (200 + 20 * (r - 1)) * 1.3, hit: new Set(), big: true });
+      else G.waves.push({ x: WALL_X - 20, dmg, push: 200 + 20 * (r - 1), hit: new Set() });
       G.shake = Math.max(G.shake, 6);
       SFX.wind(); break;
     case 'bubble': {
       const n = 3 + (r >= 3 ? 1 : 0) + (r >= 5 ? 1 : 0);
       for (const e of pool.slice(0, n)) {
-        if (ENEMY[e.type].boss) { damage(e, dmg, 'bubble'); continue; }
-        e.bub = 4; e.bubMax = 4; e.bubDmg = dmg;
+        if (ENEMY[e.type].boss) { damage(e, dmg, 'bubble'); if (ev) bubbleSplash(e, dmg); continue; }
+        e.bub = 4; e.bubMax = 4; e.bubDmg = dmg; e.bubEvo = ev;
       }
       burst(x, y, 14, ['#9fe6ff', '#ffffff'], 200, 0, 6, 0.4);
       SFX.poof(); break;
@@ -4000,81 +4125,90 @@ function useSpell(id, x, y, silent, free, cloneMul) {
         pts.push({ x: e.x, y: cy(e) });
       }
       for (const p of pts) G.fx.push({ type: 'bolt', pts: [{ x: target.x, y: cy(target) }, p], life: 0.3, max: 0.3, w: 0.7 });
+      if (ev) G.zones.push({ kind: 'gravity', x: Math.max(WALL_X + 80, target.x), y: Math.min(cy(target), 560), t: 3, max: 3, dps: dmg * 0.15, tick: 0, whirl: true });
       G.shake = Math.max(G.shake, 7);
       SFX.thunder(); break;
     }
     case 'whale':
       G.whales.push({ x: Math.max(WALL_X + 60, Math.min(x, W - 80)), t: 0, dur: 0.9, dmg, R: 150 + 10 * (r - 1), hit: false });
+      if (ev) G.whales.push({ x: Math.max(WALL_X + 60, Math.min(x, W - 80)), t: -1.3, dur: 0.9, dmg, R: 150 + 10 * (r - 1), hit: false, king: true });
       burst(Math.max(WALL_X + 60, Math.min(x, W - 80)), 610, 10, ['#bfe8ff', '#ffffff'], 160, 300, 5, 0.5);
       SFX.wind(); break;
     // ---------- 第九、十章 ----------
     case 'kcall':
-      spawnTents(3 + (r >= 3 ? 1 : 0) + (r >= 5 ? 1 : 0), 8, dmg);
-      addText('深海巨妖，伸出觸手！', 620, 200, '#ff8fd0', 30);
+      spawnTents(3 + (r >= 3 ? 1 : 0) + (r >= 5 ? 1 : 0) + (ev ? 2 : 0), 8, dmg, ev);
+      addText(ev ? '深淵巨妖王，現身！' : '深海巨妖，伸出觸手！', 620, 200, '#ff8fd0', 30);
       G.shake = Math.max(G.shake, 8);
       SFX.quake(); break;
     case 'prism': {
       const R = 52 + 4 * (r - 1);
-      for (const off of [-95, 0, 95]) G.projs.push({ x: tip.x, y: tip.y, tx: Math.max(WALL_X + 40, Math.min(W - 20, x + off)), ty: y, dmg, R, kind: 'fire', prism: true });
+      if (ev) {
+        const el = ['fire', 'ice', 'bolt', 'water', 'poison'].sort(() => Math.random() - 0.5);
+        [-190, -95, 0, 95, 190].forEach((off, i) => G.projs.push({ x: tip.x, y: tip.y, tx: Math.max(WALL_X + 40, Math.min(W - 20, x + off)), ty: y, dmg, R, kind: PRISM_KIND[el[i]], prism: true, elem: el[i] }));
+      }
+      else for (const off of [-95, 0, 95]) G.projs.push({ x: tip.x, y: tip.y, tx: Math.max(WALL_X + 40, Math.min(W - 20, x + off)), ty: y, dmg, R, kind: 'fire', prism: true });
       SFX.fire(); break;
     }
     case 'hourglass':
-      G.hourglass = G.hourMax = 8 + 0.5 * (r - 1);
+      G.hourglass = G.hourMax = 8 + 0.5 * (r - 1) + (ev ? 4 : 0); G.hourEvo = ev;
       eraseBossHistory();
       G.fx.push({ type: 'ring', x: 640, y: 360, r: 700, life: 0.6, max: 0.6, color: '#ffd6a5' });
       SFX.timestop(); break;
     case 'mecha':
-      G.mecha = { x: WALL_X + 30, t: 14 + (r - 1), dmg, atk: 0.6, swing: 0, walk: 0 };
+      G.mecha = { x: WALL_X + 30, t: 14 + (r - 1), dmg, atk: 0.6, swing: 0, walk: 0, rocket: ev, punches: 0 };
       burst(WALL_X + 30, 560, 18, ['#d9a066', '#ffd27a', '#ffffff'], 260, 300, 7, 0.5);
       SFX.blast(); break;
     case 'bell': {
       const st = 1.5 + 0.2 * (r - 1);
-      for (const e of G.enemies) {
-        if (e.dead || e.charm > 0) continue;
-        damage(e, ENEMY[e.type].boss ? e.max * 0.02 : Math.max(dmg, e.max * 0.1), 'bell');
-        if (!e.dead) applyStun(e, st);
-      }
-      G.fx.push({ type: 'bell', life: 1.1, max: 1.1 });
-      for (let i = 0; i < 3; i++) G.fx.push({ type: 'ring', x: 640, y: 180, r: 300 + i * 200, life: 0.5 + i * 0.15, max: 0.5 + i * 0.15, color: '#ffe46b' });
-      G.shake = Math.max(G.shake, 12);
-      SFX.bell(); break;
+      ringBell(dmg, st);
+      if (ev) G.bell2 = { t: 1, dmg, st };
+      break;
     }
     case 'gear':
-      for (const k in G.cds) if (k !== 'gear') G.cds[k] *= 0.5;
-      G.gearT = 6 + 0.5 * (r - 1);
+      for (const k in G.cds) if (k !== 'gear') G.cds[k] *= ev ? 0.25 : 0.5;
+      G.gearT = 6 + 0.5 * (r - 1) + (ev ? 3 : 0);
       burst(WIZ.x, WIZ.y - 80, 20, ['#e0c89a', '#ffd84d', '#ffffff'], 260, 0, 6, 0.5);
       SFX.tick(); SFX.surge(); break;
     case 'dream': {
-      const R = 130, st = 4 + 0.4 * (r - 1);
+      const R = ev ? 195 : 130, st = 4 + 0.4 * (r - 1) + (ev ? 1.5 : 0);
       for (const e of G.enemies) {
         if (e.dead || e.charm > 0 || e.sub > 0 || Math.hypot(e.x - x, cy(e) - y) > R + ENEMY[e.type].r) continue;
         damage(e, dmg, 'dream');
         if (e.dead) continue;
-        if (ENEMY[e.type].boss) e.slow = Math.max(e.slow, 3); else { e.sleep = st; e.stun = 0; }
+        if (ENEMY[e.type].boss) e.slow = Math.max(e.slow, ev ? 4.5 : 3); else { e.sleep = st; e.stun = 0; e.dreamSlow = ev ? 3 : 0; }
       }
       G.fx.push({ type: 'ring', x, y, r: R, life: 0.5, max: 0.5, color: '#c9b8ff' });
       for (let i = 0; i < 14; i++) G.fx.push({ type: 'p', x: x + (Math.random() - 0.5) * 160, y: y + (Math.random() - 0.5) * 120, vx: (Math.random() - 0.5) * 30, vy: -40 - Math.random() * 40, g: 0, size: 10, color: i % 2 ? 'rgba(220,205,255,.8)' : '#ffffff', life: 1, max: 1 });
       SFX.poof(); break;
     }
     case 'river': {
-      const n = 10 + (r - 1);
-      for (let i = 0; i < n; i++) G.rivers.push({ x: Math.min(W - 30, Math.max(WALL_X + 40, x - 280 + 560 * (i + 0.2 + Math.random() * 0.6) / n)), delay: i * 0.1, t: 0, dmg });
+      const n = (10 + (r - 1)) * (ev ? 2 : 1);
+      for (let i = 0; i < n; i++) G.rivers.push({ x: Math.min(W - 30, Math.max(WALL_X + 40, x - 280 + 560 * (i + 0.2 + Math.random() * 0.6) / n)), delay: i * (ev ? 0.05 : 0.1), t: 0, dmg: ev ? dmg * 0.75 : dmg, slow: ev });
       SFX.star(); break;
     }
     case 'angel':
-      G.angel = { t: 10 + (r - 1), dmg, atk: 0.4, age: 0 };
-      addText('守護天使降臨！', 420, 190, '#fff3a8', 30);
+      G.angel = { t: 10 + (r - 1) + (ev ? 4 : 0), dmg, atk: 0.4, age: 0, evo: ev };
+      addText(ev ? '熾天使降臨！' : '守護天使降臨！', 420, 190, '#fff3a8', 30);
       burst(ANGEL.x, ANGEL.y, 22, ['#fff3a8', '#ffffff'], 260, 0, 7, 0.6);
       SFX.holy(); break;
     case 'miracle': {
       G.ult2Used = true;
       const m = G.power * (1 + BAL.rankBonus * (r - 1)) * (1 + (G.bon ? G.bon.ult : 0));
-      G.ally = { t: 8, x: -140, y: 240, atk: 0.6, dmg: SPELL.dragon.dmg * m, age: 0, swing: 0, calm: true };
-      G.moen = { t: 8, x: WALL_X + 40, y: 400, atk: 0.5, age: 0, swing: 0, calm: true, mirror: 0, dmg: 45 * m };
-      G.clone = { t: 8, max: 8, pow: 0.8, age: 0, cast: 0 };
-      G.bless = { t: 8, rate: 0.015, leaf: 0 };
-      spawnTents(3, 8, SPELL.kcall.dmg * m);
-      addText('星帽奇蹟！', 640, 220, '#ffd84d', 46);
+      const mt = ev ? 12 : 8;
+      G.ally = { t: mt, x: -140, y: 240, atk: 0.6, dmg: SPELL.dragon.dmg * m, age: 0, swing: 0, calm: true };
+      G.moen = { t: mt, x: WALL_X + 40, y: 400, atk: 0.5, age: 0, swing: 0, calm: true, mirror: 0, dmg: 45 * m };
+      G.clone = { t: mt, max: mt, pow: 0.8, age: 0, cast: 0 };
+      G.bless = { t: mt, rate: 0.015, leaf: 0 };
+      spawnTents(3, mt, SPELL.kcall.dmg * m);
+      if (ev) {
+        // 星帽傳說：鯨魚從敵人最多的地方躍出，薑餅巨人也來擋路
+        let bx = 700, bn = -1;
+        for (const e of G.enemies) { if (!foe(e)) continue; let c = 0; for (const o of G.enemies) if (foe(o) && Math.abs(o.x - e.x) < 160) c++; if (c > bn) { bn = c; bx = e.x; } }
+        G.whales.push({ x: Math.max(WALL_X + 60, Math.min(bx, W - 80)), t: -0.4, dur: 0.9, dmg: SPELL.whale.dmg * m, R: 190, hit: false });
+        const gh = Math.round(G.castleMax * 0.8);
+        G.wall = { x: Math.min(Math.max(bx - 200, WALL_X + 160), W - 160), hp: gh, max: gh, t: 12, dmg: SPELL.giant.dmg * m, atk: 0.5, swing: 0 };
+      }
+      addText(ev ? '星帽傳說！' : '星帽奇蹟！', 640, 220, '#ffd84d', 46);
       G.fx.push({ type: 'screen', life: 0.4, max: 0.4 });
       for (let i = 0; i < 60; i++) G.fx.push({ type: 'fstar', x: Math.random() * W, y: -30 - Math.random() * 200, vx: -80, vy: 700, life: 0.9, max: 0.9 });
       G.shake = 14; SFX.star(); SFX.roar(); break;
@@ -4084,11 +4218,11 @@ function useSpell(id, x, y, silent, free, cloneMul) {
 }
 const ANGEL = { x: 390, y: 230 };
 // 召喚巨妖：沿著戰場長出幾條觸手
-function spawnTents(n, t, dmg) {
+function spawnTents(n, t, dmg, grab) {
   G.tents = [];
   for (let i = 0; i < n; i++) {
-    const x = n > 1 ? WALL_X + 150 + i * 620 / (n - 1) : WALL_X + 400;
-    G.tents.push({ x, t, max: t, dmg, atk: 0.4 + i * 0.25, swing: 0, age: Math.random() * 3 });
+    const x = n > 1 ? WALL_X + 150 + i * (n > 5 ? 820 : 620) / (n - 1) : WALL_X + 400;
+    G.tents.push({ x, t, max: t, dmg, atk: 0.4 + i * 0.25, swing: 0, age: Math.random() * 3, grab });
     burst(x, GROUND, 14, ['#c9a0d8', '#ffffff', '#4fb8ff'], 260, 500, 7, 0.6);
   }
 }
@@ -4103,11 +4237,11 @@ function sealSpell(t) {
   if (!pool.length) return;
   const id = pool[Math.floor(Math.random() * pool.length)];
   G.cds[id] = t;
-  addText('封印：' + SPELL[id].name + '！', WIZ.x + 120, WIZ.y - 200, '#d0a8ff', 30);
+  addText('封印：' + spName(id) + '！', WIZ.x + 120, WIZ.y - 200, '#d0a8ff', 30);
   burst(WIZ.x, WIZ.y - 80, 16, ['#8a3cff', '#d0a8ff'], 220, 0, 6, 0.5);
   SFX.crack();
 }
-const CLONE_POS = { x: WIZ.x + 82, y: WIZ.y + 4 };
+const CLONE_POS = { x: WIZ.x + 82, y: WIZ.y + 4 }, CLONE_POS2 = { x: WIZ.x - 52, y: WIZ.y - 96 };
 // 召喚大法師莫恩助陣 10 秒；還在場時再按一次就重新計時，不會變成兩個
 function summonMoen() {
   if (!G.moen) {
@@ -4140,17 +4274,19 @@ function coinStarfall() {
 // 魔力爆發期間魔法消耗減半
 function spellCost(sp) { return G && G.surge > 0 ? Math.ceil(sp.cost / 2) : sp.cost; }
 
-function castChain(first, dmg, hits) {
+function castChain(first, dmg, hits, ev) {
   const pts = [{ x: first.x + 10, y: 60 }];
   const hit = new Set();
-  let cur = first;
+  let cur = first, extra = 0;
   for (let i = 0; i < hits && cur; i++) {
     hit.add(cur.id);
     pts.push({ x: cur.x, y: cy(cur) });
+    // 雷霆鏈：打中濕透的敵人再多跳一次（最多多 3 次）
+    if (ev && cur.wet > 0 && extra < 3) { hits++; extra++; }
     damage(cur, dmg, 'bolt');
     if (!cur.dead) applyStun(cur, 0.6);
     burst(cur.x, cy(cur), 5, ['#fff36b', '#ffffff'], 200, 0, 4, 0.3);
-    dmg *= 0.8;
+    dmg *= ev ? 0.88 : 0.8;
     let nx = null, nd = 210;
     for (const e of G.enemies) {
       if (e.dead || e.stealth || e.charm > 0 || e.sub > 0 || hit.has(e.id)) continue;
@@ -4159,24 +4295,83 @@ function castChain(first, dmg, hits) {
     }
     cur = nx;
   }
-  G.fx.push({ type: 'bolt', pts, life: 0.32, max: 0.32 });
+  G.fx.push({ type: 'bolt', pts, life: 0.32, max: 0.32, w: ev ? 1.5 : 1 });
   G.fx.push({ type: 'cloud', x: first.x + 10, life: 0.6, max: 0.6 });
   G.fx.push({ type: 'screen', life: 0.1, max: 0.1 });
   G.shake = Math.max(G.shake, 5);
   SFX.zap();
 }
 
-function explode(x, y, R, dmg, groundOnly, kind) {
+function explode(x, y, R, dmg, groundOnly, kind, color, onHit) {
   for (const e of G.enemies) {
     if (e.dead || (groundOnly && ENEMY[e.type].air)) continue;
-    if (Math.hypot(e.x - x, (cy(e) - y) * 0.8) <= R + ENEMY[e.type].r * 0.5) damage(e, dmg, kind || (groundOnly ? 'meteor' : 'fire'));
+    if (Math.hypot(e.x - x, (cy(e) - y) * 0.8) <= R + ENEMY[e.type].r * 0.5) { damage(e, dmg, kind || (groundOnly ? 'meteor' : 'fire')); if (onHit && !e.dead) onHit(e); }
   }
-  G.fx.push({ type: 'ring', x, y, r: R, life: 0.3, max: 0.3, color: '#ffb03d' });
+  G.fx.push({ type: 'ring', x, y, r: R, life: 0.3, max: 0.3, color: color || '#ffb03d' });
   G.fx.push({ type: 'flash', x, y, r: R * 0.9, life: 0.15, max: 0.15 });
   burst(x, y, 12, ['#ff7a3d', '#ffb03d', '#ffe36b'], 260, 300, 7, 0.55);
   burst(x, y, 4, ['#9a8fae', '#c9bfd3'], 60, -80, 10, 0.9);
   G.shake = Math.max(G.shake, 3);
   SFX.boom();
+}
+
+// 這些魔法施放時本來就會喊出自己的名字，進化後不再另外顯示進化名稱
+const EVO_OWN_TEXT = { dragon: 1, clone: 1, bless: 1, kcall: 1, angel: 1, miracle: 1 };
+// 七彩稜鏡：五種屬性各自的傷害種類、顏色和附加效果
+const PRISM_KIND = { fire: 'fire', ice: 'ice', bolt: 'bolt', water: 'wave', poison: 'toxic' };
+const PRISM_COLOR = { fire: '#ff8a3d', ice: '#8fe0ff', bolt: '#fff36b', water: '#4fb8ff', poison: '#b77ae0' };
+function prismHit(e, elem, dmg) {
+  if (elem === 'ice') { e.slow = Math.max(e.slow, 2); applyStun(e, 0.6); if (e.stun > 0) e.frz = e.stun; }
+  else if (elem === 'bolt') applyStun(e, 0.4);
+  else if (elem === 'water') e.wet = Math.max(e.wet, 5 + G.bon.wet);
+  else if (elem === 'poison') { e.psn = Math.max(e.psn, 4 + G.bon.psnT); e.psnDps = Math.max(e.psnDps, dmg * 0.5); }
+}
+// 大地震（進化後落石也砸空中）
+function quakeHit(dmg, st, ev) {
+  for (const e of G.enemies) {
+    if (e.dead) continue;
+    if (ENEMY[e.type].air) { if (ev && !(e.charm > 0)) { damage(e, dmg * 0.6, 'quake'); G.fx.push({ type: 'p', x: e.x, y: cy(e) - 60, vx: 0, vy: 300, g: 600, size: 10, color: '#a8703f', life: 0.25, max: 0.25 }); } continue; }
+    damage(e, dmg, 'quake');
+    if (!e.dead) applyStun(e, st);
+  }
+  G.shake = 18;
+  for (let i = 0; i < 10; i++) burst(300 + i * 100, 610, 4, ['#d9a066', '#a8703f', '#ffffff'], 200, 600, 7, 0.7);
+  if (ev) for (let i = 0; i < 12; i++) G.fx.push({ type: 'p', x: 300 + Math.random() * 950, y: -20, vx: (Math.random() - 0.5) * 60, vy: 500 + Math.random() * 300, g: 900, size: 9 + Math.random() * 6, color: Math.random() < 0.5 ? '#a8703f' : '#d9a066', life: 0.9, max: 0.9 });
+  G.fx.push({ type: 'quake', life: 0.8, max: 0.8 });
+  SFX.quake();
+}
+// 星之鐘
+function ringBell(dmg, st) {
+  for (const e of G.enemies) {
+    if (e.dead || e.charm > 0) continue;
+    damage(e, ENEMY[e.type].boss ? e.max * 0.02 : Math.max(dmg, e.max * 0.1), 'bell');
+    if (!e.dead) applyStun(e, st);
+  }
+  G.fx.push({ type: 'bell', life: 1.1, max: 1.1 });
+  for (let i = 0; i < 3; i++) G.fx.push({ type: 'ring', x: 640, y: 180, r: 300 + i * 200, life: 0.5 + i * 0.15, max: 0.5 + i * 0.15, color: '#ffe46b' });
+  G.shake = Math.max(G.shake, 12);
+  SFX.bell();
+}
+// 泡泡連環爆：泡泡破掉時炸到旁邊的敵人，並讓大家濕透
+function bubbleSplash(e, dmg) {
+  e.wet = Math.max(e.wet, 5 + G.bon.wet);
+  for (const o of G.enemies) {
+    if (o.dead || o === e || o.charm > 0 || o.sub > 0 || Math.hypot(o.x - e.x, cy(o) - cy(e)) > 120 + ENEMY[o.type].r) continue;
+    damage(o, dmg * 0.6, 'bubble');
+    if (!o.dead) o.wet = Math.max(o.wet, 5 + G.bon.wet);
+  }
+  G.fx.push({ type: 'ring', x: e.x, y: cy(e), r: 120, life: 0.4, max: 0.4, color: '#9fe6ff' });
+}
+// 天雷三連的第 2、3 道雷
+function thunderStrike(s) {
+  const t = nearestEnemy(s.x, s.y, 170);
+  const tx = t ? t.x : s.x, ty = t ? cy(t) : s.y;
+  if (t) { damage(t, s.dmg, 'bolt'); if (!t.dead) applyStun(t, 1.2); }
+  G.fx.push({ type: 'bolt', pts: [{ x: tx + 6, y: 40 }, { x: tx, y: ty }], life: 0.4, max: 0.4, w: 2 });
+  G.fx.push({ type: 'cloud', x: tx + 6, life: 0.5, max: 0.5 });
+  burst(tx, ty, 10, ['#fff36b', '#ffffff'], 260, 0, 6, 0.4);
+  G.shake = Math.max(G.shake, 7);
+  SFX.thunder();
 }
 
 // ============================================================
@@ -4198,7 +4393,11 @@ function update(dt) {
     while (G.queue.length && G.queue[0].t <= G.t) spawn(G.queue.shift().type, true);
   }
   const surge = G.surge > 0;
-  if (surge) G.surge -= dt;
+  if (surge) {
+    G.surge -= dt;
+    // 魔力狂潮：結束時回復一半魔力
+    if (G.surge <= 0 && G.surgeEvo) { G.surgeEvo = false; G.mp = Math.min(G.mpMax, G.mp + G.mpMax * 0.5); addText('魔力狂潮！魔力回復', WIZ.x + 120, WIZ.y - 200, '#7ad7ff', 28); SFX.surge(); }
+  }
   if (G.gearT > 0) G.gearT -= dt;
   if (G.cdSlow > 0) G.cdSlow -= dt;
   if (G.hourglass > 0) G.hourglass -= dt;
@@ -4214,8 +4413,13 @@ function update(dt) {
   G.introT -= dt; G.goldBump = Math.max(0, G.goldBump - dt); G.mpFlash = Math.max(0, G.mpFlash - dt);
   // 時光倒流用：記下最近 6 秒的城堡耐久
   G.histT -= dt;
-  if (G.histT <= 0) { G.histT = 0.5; G.hist.push(G.castleHp); if (G.hist.length > 12) G.hist.shift(); }
-  if (G.barrierT > 0) { G.barrierT -= dt; if (G.barrierT <= 0) G.barrier = 0; }
+  if (G.histT <= 0) { G.histT = 0.5; G.hist.push(G.castleHp); if (G.hist.length > 20) G.hist.shift(); }
+  if (G.barrierT > 0) { G.barrierT -= dt; if (G.barrierT <= 0) { G.barrier = 0; G.barrierRef = 0; } }
+  // 永恆沙漏：敵人射來的攻擊直接消失
+  if (G.hourglass > 0 && G.hourEvo && G.shots.length) {
+    for (const a of G.shots) burst(a.x, a.y, 5, ['#ffd6a5', '#ffffff'], 120, 0, 4, 0.35);
+    G.shots = [];
+  }
   if (P.down && P.onField && SPELL[G.sel].type === 'target') useSpell(G.sel, P.x, P.y, true);
 
   if (!frozen) updateEnemies(dt);
@@ -4254,11 +4458,11 @@ function updateEnemies(dt) {
       continue;
     }
     // 夢之泡泡：睡著時不能動
-    if (e.sleep > 0) { e.sleep -= dt; continue; }
+    if (e.sleep > 0) { e.sleep -= dt; if (e.sleep <= 0 && e.dreamSlow) { e.slow = Math.max(e.slow, e.dreamSlow); e.dreamSlow = 0; } continue; }
     if (e.stun > 0) { e.stun -= dt; continue; }
     if (e.charm > 0) { charmedUpdate(e, d, dt); continue; }
     if (d.boss) { bossUpdate(e, dt); continue; }
-    const sm = (e.slow > 0 ? (d.heavy ? 0.75 : 0.5) : 1) * (e.haste > 0 ? 1.6 : 1);
+    const sm = (e.slow > 0 ? (d.heavy ? 0.75 : 0.5) : 1) * (e.haste > 0 ? 1.6 : 1) * (G.hourglass > 0 && G.hourEvo ? 0.6 : 1);
     // 發條士兵：發條轉完就停下來上發條
     if (d.windup) {
       if (e.rew > 0) { e.rew -= dt; if (e.rew <= 0) addText('上緊了！', e.x, e.y - d.h - 20, '#ffd84d', 20); continue; }
@@ -4344,6 +4548,7 @@ function popBubble(e) {
   burst(e.x, cy(e) - 20, 16, ['#9fe6ff', '#ffffff', '#4fb8ff'], 260, 200, 6, 0.5);
   SFX.poof();
   damage(e, e.bubDmg, 'bubble');
+  if (e.bubEvo) { e.bubEvo = false; bubbleSplash(e, e.bubDmg); }
 }
 // 被魅惑的敵人：轉身去打最近的其他敵人
 function charmedUpdate(e, d, dt) {
@@ -4365,7 +4570,7 @@ function charmedUpdate(e, d, dt) {
     e.atk -= dt;
     if (e.atk <= 0) {
       e.atk = Math.max(0.8, d.atkCd); e.swing = 0.3;
-      damage(tgt, Math.max(10, d.dmg) * G.dmgMul * 2.5, 'ally');
+      damage(tgt, Math.max(10, d.dmg) * G.dmgMul * 2.5 * (e.charmAmp || 1), 'ally');
       drawHeartFx(tgt.x, cy(tgt));
     }
   }
@@ -4395,7 +4600,7 @@ function supportCast(e, d) {
     G.sleepCd = 2.5;
     const id = pool[Math.floor(Math.random() * pool.length)];
     G.cds[id] = Math.max(G.cds[id], 4);
-    addText(SPELL[id].name + ' 睡著了…', WIZ.x + 120, WIZ.y - 200, '#c9b8ff', 26);
+    addText(spName(id) + ' 睡著了…', WIZ.x + 120, WIZ.y - 200, '#c9b8ff', 26);
     burst(e.x - 30, e.y - 70, 8, ['#c9b8ff', '#ffffff'], 140, -40, 6, 0.6);
     SFX.poof();
   } else {
@@ -4505,7 +4710,7 @@ function bossUpdate(e, dt) {
         if (pool.length) {
           const id = pool[Math.floor(Math.random() * pool.length)];
           G.cds[id] = 6;
-          addText('封印：' + SPELL[id].name + '！', WIZ.x + 120, WIZ.y - 200, '#d0a8ff', 30);
+          addText('封印：' + spName(id) + '！', WIZ.x + 120, WIZ.y - 200, '#d0a8ff', 30);
           burst(WIZ.x, WIZ.y - 80, 16, ['#8a3cff', '#d0a8ff'], 220, 0, 6, 0.5);
           SFX.crack();
         }
@@ -4685,8 +4890,14 @@ function updateShots(dt) {
       a.done = true;
       // 鏡之結界：把飛來的攻擊反彈給敵人（地底的樹根彈不回去）
       if (G.mirrorT > 0 && a.kind !== 'root') {
-        const t = nearestEnemy(WALL_X + 200, a.y, 2000);
-        if (t) G.feathers.push({ x: WALL_X + 30, y: a.y, id: t.id, dmg: G.mirrorDmg + a.dmg * 3, life: 3, kind: 'mirror' });
+        if (G.mirrorEvo) {
+          // 萬華鏡結界：反彈的攻擊分裂成 3 道
+          const ts = G.enemies.filter(foe).sort((p, q) => Math.hypot(p.x - WALL_X, cy(p) - a.y) - Math.hypot(q.x - WALL_X, cy(q) - a.y)).slice(0, 3);
+          for (let i = 0; i < 3 && ts.length; i++) G.feathers.push({ x: WALL_X + 30, y: a.y - 20 + i * 20, id: ts[i % ts.length].id, dmg: (G.mirrorDmg + a.dmg * 3) * 0.7, life: 3, kind: 'mirror' });
+        } else {
+          const t = nearestEnemy(WALL_X + 200, a.y, 2000);
+          if (t) G.feathers.push({ x: WALL_X + 30, y: a.y, id: t.id, dmg: G.mirrorDmg + a.dmg * 3, life: 3, kind: 'mirror' });
+        }
         burst(WALL_X + 24, a.y, 8, ['#bfe8ff', '#ffffff'], 200, 0, 5, 0.4);
         SFX.shield();
         continue;
@@ -4718,14 +4929,14 @@ function updateMagic(dt) {
   // 影子分身：跟著再放一次
   if (G.clone) {
     const c = G.clone;
-    c.t -= dt; c.age += dt; c.cast = Math.max(0, c.cast - dt);
+    c.t -= dt; c.age += dt; c.cast = Math.max(0, c.cast - dt); c.cast2 = Math.max(0, (c.cast2 || 0) - dt);
     if (c.t <= 0) { burst(CLONE_POS.x, CLONE_POS.y - 60, 16, ['#b05aff', '#2b1f48', '#ffffff'], 200, 0, 6, 0.5); G.clone = null; G.cloneQ = []; }
   }
   for (const q of G.cloneQ) {
     q.t -= dt;
     if (q.t > 0) continue;
     q.done = true;
-    if (G.clone && useSpell(q.id, q.x, q.y, true, false, q.pow)) G.clone.cast = 0.28;
+    if (G.clone && useSpell(q.id, q.x, q.y, true, false, q.pow)) G.clone[q.twin ? 'cast2' : 'cast'] = 0.28;
   }
   G.cloneQ = G.cloneQ.filter(q => !q.done);
   // 中毒
@@ -4741,6 +4952,21 @@ function updateMagic(dt) {
   }
   if (G.mirrorT > 0) G.mirrorT -= dt;
   if (G.inkT > 0) G.inkT -= dt;
+  // 生命之泉：治療後持續回復
+  if (G.spring) {
+    const sp = G.spring;
+    sp.t -= dt; sp.leaf -= dt;
+    G.castleHp = Math.min(G.castleMax, G.castleHp + G.castleMax * sp.rate * dt * (1 + G.bon.heal));
+    if (sp.leaf <= 0 && G.fx.length < 380) { sp.leaf = 0.2; G.fx.push({ type: 'p', x: 40 + Math.random() * 200, y: 600, vx: 0, vy: -90, g: -30, size: 7, color: Math.random() < 0.5 ? '#7be38a' : '#bff0ff', life: 1, max: 1 }); }
+    if (sp.t <= 0) G.spring = null;
+  }
+  // 地裂天崩的餘震
+  if (G.after) { G.after.t -= dt; if (G.after.t <= 0) { const a = G.after; G.after = null; addText('餘震！', 760, 260, '#d9a066', 34); quakeHit(a.dmg, a.st, true); } }
+  // 天界鐘聲的第二聲
+  if (G.bell2) { G.bell2.t -= dt; if (G.bell2.t <= 0) { const b = G.bell2; G.bell2 = null; ringBell(b.dmg, b.st); } }
+  // 天雷三連
+  for (const k of G.strikes) { k.delay -= dt; if (k.delay <= 0) { k.done = true; thunderStrike(k); } }
+  G.strikes = G.strikes.filter(k => !k.done);
   // 樹王的祝福：持續修復城堡
   if (G.bless) {
     const b = G.bless;
@@ -4754,7 +4980,7 @@ function updateMagic(dt) {
     w.x += 760 * dt;
     for (const e of G.enemies) {
       const d = ENEMY[e.type];
-      if (e.dead || d.air || e.charm > 0 || w.hit.has(e.id) || Math.abs(e.x - w.x) > 70) continue;
+      if (e.dead || (d.air && !w.big) || e.charm > 0 || w.hit.has(e.id) || Math.abs(e.x - w.x) > 70) continue;
       w.hit.add(e.id);
       damage(e, w.dmg, 'wave');
       e.wet = 6 + G.bon.wet;
@@ -4767,6 +4993,7 @@ function updateMagic(dt) {
   // 召喚鯨魚
   for (const w of G.whales) {
     w.t += dt;
+    if (w.t < 0) continue;
     if (!w.hit && w.t >= w.dur) {
       w.hit = true;
       for (const e of G.enemies) {
@@ -4784,9 +5011,15 @@ function updateMagic(dt) {
   // 火球
   for (const p of G.projs) {
     const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy), step = 1400 * dt;
-    if (dist <= step) { p.done = true; explode(p.tx, p.ty, p.R, p.dmg, false, p.kind); }
+    if (dist <= step) {
+      p.done = true;
+      if (p.elem) explode(p.tx, p.ty, p.R, p.dmg, false, p.kind, PRISM_COLOR[p.elem], e => prismHit(e, p.elem, p.dmg));
+      else explode(p.tx, p.ty, p.R, p.dmg, false, p.kind, p.fist ? '#d9a066' : null);
+      // 大火球：落地處留下火焰地面
+      if (p.burn) G.zones.push({ kind: 'flame', x: Math.max(WALL_X + 40, p.tx), t: 2, max: 2, dps: p.burn, tick: 0, small: true });
+    }
     else { p.x += dx / dist * step; p.y += dy / dist * step; }
-    if (G.fx.length < 380) G.fx.push({ type: 'p', x: p.x, y: p.y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, g: -60, size: 6, color: Math.random() < 0.5 ? '#ffb03d' : '#ffe36b', life: 0.25, max: 0.25 });
+    if (G.fx.length < 380) G.fx.push({ type: 'p', x: p.x, y: p.y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, g: -60, size: p.big ? 9 : 6, color: p.elem ? PRISM_COLOR[p.elem] : p.fist ? '#d9a066' : Math.random() < 0.5 ? '#ffb03d' : '#ffe36b', life: 0.25, max: 0.25 });
   }
   G.projs = G.projs.filter(p => !p.done);
   // 冰刺
@@ -4798,6 +5031,7 @@ function updateMagic(dt) {
     for (const e of G.enemies) {
       if (e.dead || ENEMY[e.type].air || s.hit.has(e.id) || Math.abs(e.x - s.x) > 30) continue;
       s.hit.add(e.id); damage(e, s.dmg, 'ice'); e.slow = Math.max(e.slow, s.slowT);
+      if (s.frz && !e.dead) { applyStun(e, s.frz + G.bon.frz); if (e.stun > 0) e.frz = Math.max(e.frz, e.stun); }
     }
   }
   G.spikes = G.spikes.filter(s => !s.done);
@@ -4805,7 +5039,11 @@ function updateMagic(dt) {
   for (const m of G.meteors) {
     if (m.delay > 0) { m.delay -= dt; continue; }
     m.t += dt;
-    if (m.t >= 0.5) { m.done = true; explode(m.tx, 600, 60, m.dmg, true); }
+    if (m.t >= 0.5) {
+      m.done = true;
+      if (m.big) { explode(m.tx, 590, 150, m.dmg, false, 'meteor'); G.shake = Math.max(G.shake, 14); G.fx.push({ type: 'screen', life: 0.15, max: 0.15 }); burst(m.tx, 600, 30, ['#ff7a3d', '#ffe36b', '#8a5a5a'], 420, 500, 9, 0.8); }
+      else explode(m.tx, 600, 60, m.dmg, true);
+    }
   }
   G.meteors = G.meteors.filter(m => !m.done);
   // 星光飛彈（追蹤）
@@ -4836,6 +5074,18 @@ function updateMagic(dt) {
     }
     if (w.hp <= 0 || w.t <= 0) {
       burst(w.x, 540, 24, ['#c98a4a', '#fff6e8', '#ff8fc8'], 300, 500, 8, 0.7);
+      // 薑餅巨王：倒下時炸成餅乾碎片
+      if (w.evo) {
+        for (const e of G.enemies) {
+          if (!foe(e) || Math.abs(e.x - (w.x + 40)) > 200) continue;
+          damage(e, w.dmg * 2.5, 'giant');
+          if (!e.dead) applyStun(e, 2);
+        }
+        for (let i = 0; i < 16; i++) G.fx.push({ type: 'p', x: w.x, y: 520, vx: (Math.random() - 0.3) * 600, vy: -300 - Math.random() * 300, g: 900, size: 10, color: i % 3 ? '#c98a4a' : '#ff8fc8', life: 0.9, max: 0.9 });
+        G.fx.push({ type: 'ring', x: w.x + 40, y: 560, r: 200, life: 0.4, max: 0.4, color: '#d9a066' });
+        addText('餅乾大爆炸！', w.x, 420, '#d9a066', 28);
+        G.shake = Math.max(G.shake, 10); SFX.blast();
+      }
       SFX.crack(); G.wall = null;
     }
   }
@@ -4852,7 +5102,7 @@ function updateMagic(dt) {
     a.atk -= dt;
     if (a.atk <= 0 && tgt && !leaving) {
       a.atk = 1.1; a.swing = 0.4;
-      G.projs.push({ x: a.x + 76, y: a.y - 56, tx: tgt.x, ty: cy(tgt), dmg: a.dmg, R: 90, kind: 'dragon' });
+      G.projs.push({ x: a.x + 76, y: a.y - 56, tx: tgt.x, ty: cy(tgt), dmg: a.dmg, R: a.gold ? 150 : 90, kind: 'dragon', big: a.gold });
       SFX.fire();
     }
     if (a.t <= 0) G.ally = null;
@@ -4880,7 +5130,7 @@ function updateMagic(dt) {
       const hits = G.enemies.filter(e => foe(e) && Math.abs(e.x - k.x) < 110);
       if (hits.length) {
         k.atk = 1.3; k.swing = 0.4;
-        for (const e of hits) { damage(e, k.dmg, 'kcall'); if (!e.dead) e.wet = Math.max(e.wet, 4 + G.bon.wet); }
+        for (const e of hits) { damage(e, k.dmg, 'kcall'); if (!e.dead) { e.wet = Math.max(e.wet, 4 + G.bon.wet); if (k.grab) applyStun(e, 1); } }
         burst(k.x, 520, 8, ['#ff8fd0', '#ffffff', '#4fb8ff'], 200, 300, 6, 0.4);
         G.shake = Math.max(G.shake, 3); SFX.boom();
       } else k.atk = 0.2;
@@ -4900,6 +5150,12 @@ function updateMagic(dt) {
       if (inR.length) {
         m.atk = 1; m.swing = 1;
         for (const e of inR) { damage(e, m.dmg, 'mecha'); if (!e.dead) applyStun(e, 0.5); }
+        // 超合金魔像：每 3 拳發射一次火箭拳，打最遠的敵人
+        if (m.rocket && ++m.punches % 3 === 0) {
+          let far = null;
+          for (const e of G.enemies) if (foe(e) && e.x < W - 20 && (!far || e.x > far.x)) far = e;
+          if (far) { G.projs.push({ x: m.x + 60, y: 520, tx: far.x, ty: cy(far), dmg: m.dmg * 1.5, R: 80, kind: 'mecha', fist: true }); addText('火箭拳！', m.x + 40, 420, '#d9a066', 22); }
+        }
         burst(m.x + 90, 580, 8, ['#d9a066', '#ffd27a', '#ffffff'], 220, 400, 6, 0.4);
         G.shake = Math.max(G.shake, 4); SFX.boom();
       } else m.atk = 0.2;
@@ -4913,7 +5169,14 @@ function updateMagic(dt) {
     if (a.atk <= 0) {
       let tgt = null;
       for (const e of G.enemies) if (foe(e) && e.x < W - 20 && (!tgt || e.x < tgt.x)) tgt = e;
-      if (tgt) { a.atk = 0.6; G.feathers.push({ x: ANGEL.x + 20, y: ANGEL.y, id: tgt.id, dmg: a.dmg, life: 3, kind: 'angel' }); }
+      if (tgt && a.evo) {
+        // 熾天使：一次射出 3 根羽毛，射向最前面的 3 個敵人
+        a.atk = 0.6;
+        const fs = G.enemies.filter(e => foe(e) && e.x < W - 20).sort((p, q) => p.x - q.x).slice(0, 3);
+        fs.forEach((e, i) => G.feathers.push({ x: ANGEL.x + 20, y: ANGEL.y - 20 + i * 20, id: e.id, dmg: a.dmg * 0.6, life: 3, kind: 'angel' }));
+        for (let i = fs.length; i < 3; i++) G.feathers.push({ x: ANGEL.x + 20, y: ANGEL.y - 20 + i * 20, id: fs[0].id, dmg: a.dmg * 0.6, life: 3, kind: 'angel' });
+      }
+      else if (tgt) { a.atk = 0.6; G.feathers.push({ x: ANGEL.x + 20, y: ANGEL.y, id: tgt.id, dmg: a.dmg, life: 3, kind: 'angel' }); }
       else a.atk = 0.2;
     }
     if (a.t <= 0) { burst(ANGEL.x, ANGEL.y, 16, ['#fff3a8', '#ffffff'], 200, 0, 6, 0.5); G.angel = null; }
@@ -4924,7 +5187,7 @@ function updateMagic(dt) {
     s.t += dt;
     if (s.t < 0.45) continue;
     s.done = true;
-    for (const e of G.enemies) if (!e.dead && !(e.charm > 0) && Math.abs(e.x - s.x) < 55 + ENEMY[e.type].r * 0.5) damage(e, s.dmg, 'river');
+    for (const e of G.enemies) if (!e.dead && !(e.charm > 0) && Math.abs(e.x - s.x) < 55 + ENEMY[e.type].r * 0.5) { damage(e, s.dmg, 'river'); if (s.slow && !e.dead) e.slow = Math.max(e.slow, 2); }
     burst(s.x, 600, 10, ['#8fd8ff', '#ffffff', '#ffe46b'], 260, 300, 6, 0.5);
     G.fx.push({ type: 'ring', x: s.x, y: 600, r: 60, life: 0.3, max: 0.3, color: '#8fd8ff' });
     G.shake = Math.max(G.shake, 3); SFX.boom();
@@ -4956,7 +5219,12 @@ function updateMagic(dt) {
       const dd = Math.hypot(e.x - t.x, cy(e) - 540);
       if (dd < bd) { bd = dd; best = e; }
     }
-    if (best) { t.cd = 0.7; G.feathers.push({ x: t.x, y: 560, id: best.id, dmg: t.dmg, life: 3, kind: 'turret' }); }
+    if (best) {
+      t.cd = t.evo ? 0.47 : 0.7;
+      // 星光要塞：每第 5 發是會爆炸的大星彈
+      const boom = t.evo && ++t.shots % 5 === 0;
+      G.feathers.push({ x: t.x, y: 560, id: best.id, dmg: boom ? t.dmg * 2 : t.dmg, life: 3, kind: 'turret', boom });
+    }
     else t.cd = 0.2;
   }
   G.turrets = G.turrets.filter(t => t.t > 0);
@@ -4969,11 +5237,17 @@ function updateMagic(dt) {
       p.hit.add(e.id); damage(e, p.dmg, 'phoenix');
     }
     if (G.fx.length < 380) for (let i = 0; i < 3; i++) G.fx.push({ type: 'p', x: p.x - 60, y: 430 + (Math.random() - 0.5) * 120, vx: -60, vy: (Math.random() - 0.5) * 60, g: -80, size: 8, color: i % 2 ? '#ffb03d' : '#ffe36b', life: 0.5, max: 0.5 });
-    if (p.x > W + 160) G.phoenix = null;
+    if (p.x > W + 160) {
+      // 不死鳥：衝第二次
+      if (p.passes > 1) { p.passes--; p.x = WALL_X - 120; p.hit.clear(); addText('不死鳥，再衝一次！', 640, 240, '#ffb03d', 30); SFX.star(); }
+      else G.phoenix = null;
+    }
   }
   // 召喚精靈
   if (G.fairyT > 0) {
     G.fairyT -= dt;
+    // 精靈女王：每秒幫城堡回復 0.5%
+    if (G.fairyQueen) G.castleHp = Math.min(G.castleMax, G.castleHp + G.castleMax * 0.005 * dt * (1 + G.bon.heal));
     G.fairies.forEach((f, i) => {
       f.x = WIZ.x + 90 + Math.cos(T * 1.6 + f.ph) * 60; f.y = WIZ.y - 150 + Math.sin(T * 2.2 + f.ph) * 30;
       f.cd -= dt;
@@ -4993,7 +5267,7 @@ function updateMagic(dt) {
       z.tick -= dt;
       if (z.tick <= 0) {
         z.tick = 0.25;
-        for (const e of G.enemies) if (!e.dead && !ENEMY[e.type].air && Math.abs(e.x - z.x) < 75) damage(e, z.dps * 0.25, 'flame');
+        for (const e of G.enemies) if (!e.dead && !ENEMY[e.type].air && Math.abs(e.x - z.x) < (z.small ? 60 : 75)) damage(e, z.dps * 0.25, 'flame');
       }
     } else if (z.kind === 'beam') {
       z.tick -= dt;
@@ -5009,9 +5283,11 @@ function updateMagic(dt) {
         z.tick = 0.2;
         for (const e of G.enemies) {
           const d = ENEMY[e.type];
-          if (e.dead || d.boss || Math.abs(e.x - z.x) > 55) continue;
+          if (e.dead || Math.abs(e.x - z.x) > 55) continue;
+          // 颶風雙捲：BOSS 吹不動，但會被減速
+          if (d.boss) { if (z.evo) { damage(e, z.dmg * 0.3, 'tornado'); e.slow = Math.max(e.slow, 0.6); } continue; }
           damage(e, z.dmg * 0.3, 'tornado');
-          if (!e.dead) e.x = Math.min(W - 10, e.x + (d.heavy ? 12 : 40));
+          if (!e.dead) e.x = Math.min(W - 10, e.x + (d.heavy ? 12 : 40) * (z.evo ? 1.5 : 1));
         }
       }
     } else if (z.kind === 'gravity') {
@@ -5022,7 +5298,17 @@ function updateMagic(dt) {
         const d = ENEMY[e.type];
         if (e.dead || Math.abs(e.x - z.x) > 220) continue;
         if (!d.boss) { const pull = (d.heavy ? 50 : 170) * dt, dx = z.x - e.x; e.x += Math.sign(dx) * Math.min(Math.abs(dx), pull); }
-        if (hurt) damage(e, z.dps * 0.25, 'gravity');
+        if (hurt) { damage(e, z.dps * 0.25, z.whirl ? 'trident' : 'gravity'); if (z.whirl && !e.dead) e.wet = Math.max(e.wet, 3 + G.bon.wet); }
+      }
+      // 黑洞：結束時塌縮爆炸
+      if (z.bh && z.t <= 0 && !z.boom) {
+        z.boom = true;
+        for (const e of G.enemies) if (foe(e) && Math.hypot(e.x - z.x, (cy(e) - z.y) * 0.7) < 240 + ENEMY[e.type].r) damage(e, z.dps * 2, 'gravity2');
+        G.fx.push({ type: 'ring', x: z.x, y: z.y, r: 240, life: 0.5, max: 0.5, color: '#c9a0ff' });
+        G.fx.push({ type: 'flash', x: z.x, y: z.y, r: 200, life: 0.2, max: 0.2 });
+        burst(z.x, z.y, 30, ['#c9a0ff', '#1e1438', '#ffffff'], 460, 0, 8, 0.6);
+        addText('黑洞爆炸！', z.x, z.y - 120, '#c9a0ff', 30);
+        G.shake = Math.max(G.shake, 12); SFX.boom();
       }
     } else if (z.kind === 'holy') {
       z.tick -= dt;
@@ -5043,9 +5329,45 @@ function updateMagic(dt) {
           if (e.dead || d.air || Math.abs(e.x - z.x) > 130) continue;
           if (d.boss) e.slow = Math.max(e.slow, 0.35); else if (!e.stealth) e.root = Math.max(e.root, 0.35);
           damage(e, z.dps * 0.25, 'vine');
+          // 荊棘森林：踩到的敵人中毒
+          if (z.evo && !e.dead && !(e.charm > 0)) { e.psn = Math.max(e.psn, 2); e.psnDps = Math.max(e.psnDps, z.dps * 0.5); }
         }
       }
+    } else if (z.kind === 'siphon') {
+      // 魔力黑洞：每秒再吸一次
+      z.tick -= dt;
+      if (z.tick <= 0 && z.t > 0) {
+        z.tick = 1;
+        let n = 0;
+        for (const e of G.enemies) { if (!foe(e) || Math.hypot(e.x - z.x, cy(e) - z.y) > 130 + ENEMY[e.type].r) continue; damage(e, z.dmg * 0.6, 'siphon'); n++; }
+        const gain = Math.min(z.left, n * 5);
+        if (gain > 0) { z.left -= gain; G.mp = Math.min(G.mpMax, G.mp + gain); addText('+' + gain + ' 魔力', WIZ.x + 70, WIZ.y - 190, '#7ad7ff', 24); }
+        G.fx.push({ type: 'ring', x: z.x, y: z.y, r: 130, life: 0.4, max: 0.4, color: '#7ad7ff' });
+      }
+    } else if (z.kind === 'shroom') {
+      // 毒菇王國：大毒菇每 2 秒噴一次孢子
+      z.tick -= dt;
+      if (z.tick <= 0 && z.t > 0.2) {
+        z.tick = 2;
+        for (const e of G.enemies) {
+          if (e.dead || e.charm > 0 || Math.hypot(e.x - z.x, cy(e) - 540) > 130 + ENEMY[e.type].r) continue;
+          e.psn = Math.max(e.psn, 6 + G.bon.psnT); e.psnDps = Math.max(e.psnDps, z.dps);
+        }
+        G.fx.push({ type: 'ring', x: z.x, y: 540, r: 130, life: 0.5, max: 0.5, color: '#b77ae0' });
+        for (let i = 0; i < 12; i++) G.fx.push({ type: 'p', x: z.x + (Math.random() - 0.5) * 60, y: 520, vx: (Math.random() - 0.5) * 260, vy: -60 - Math.random() * 100, g: 0, size: 9, color: i % 3 ? '#b77ae0' : '#d9b8ff', life: 1, max: 1 });
+        SFX.poof();
+      }
     } else {
+      // 雷神之怒：雷雲自己飄到敵人最多的地方
+      if (z.follow) {
+        z.seek -= dt;
+        if (z.seek <= 0) {
+          z.seek = 0.5;
+          let bn = 0;
+          for (const e of G.enemies) { if (!foe(e) || e.x > W - 20) continue; let c = 0; for (const o of G.enemies) if (foe(o) && Math.abs(o.x - e.x) < 150) c++; if (c > bn) { bn = c; z.tx = e.x; } }
+        }
+        if (z.tx != null) { const dx = Math.min(Math.max(z.tx, WALL_X + 60), W - 60) - z.x; z.x += Math.sign(dx) * Math.min(Math.abs(dx), 180 * dt); }
+      }
       z.timer -= dt;
       if (z.timer <= 0) {
         z.timer = z.iv;
@@ -5064,6 +5386,14 @@ function updateMagic(dt) {
   if (G.blizzard > 0) {
     G.blizzard -= dt; G.blizTick -= dt;
     if (G.blizTick <= 0) { G.blizTick = 0.5; for (const e of G.enemies) if (!e.dead) damage(e, G.blizDps * 0.5, 'blizzard'); }
+    // 冰河時代：結束時全場凍住
+    if (G.blizzard <= 0 && G.blizEvo) {
+      G.blizEvo = false;
+      for (const e of G.enemies) { if (!foe(e) || ENEMY[e.type].boss) continue; applyStun(e, 1.5 + G.bon.frz); if (e.stun > 0) e.frz = Math.max(e.frz, e.stun); }
+      G.fx.push({ type: 'ring', x: 760, y: 460, r: 700, life: 0.6, max: 0.6, color: '#bff0ff' });
+      addText('冰河時代！', 760, 240, '#bff0ff', 38);
+      SFX.freeze();
+    }
   }
   // 星辰隕落
   if (G.starfall) {
@@ -5071,7 +5401,9 @@ function updateMagic(dt) {
     if (s.t < 1.3 && G.fx.length < 380) for (let i = 0; i < 2; i++) G.fx.push({ type: 'fstar', x: 300 + Math.random() * 1100, y: -30, vx: -260, vy: 900, life: 0.9, max: 0.9 });
     if (!s.hit && s.t >= 1.0) {
       s.hit = true;
-      for (const e of G.enemies) if (!e.dead) damage(e, s.dmg, 'star');
+      for (const e of G.enemies) if (!e.dead) { damage(e, s.dmg, 'star'); if (s.evo && !e.dead && !ENEMY[e.type].boss) applyStun(e, 2); }
+      // 銀河終焉：回復 50 點魔力
+      if (s.evo) { G.mp = Math.min(G.mpMax, G.mp + 50); addText('+50 魔力', WIZ.x + 70, WIZ.y - 190, '#7ad7ff', 28); }
       G.fx.push({ type: 'screen', life: 0.35, max: 0.35 });
       G.shake = 14; SFX.boom();
     }
@@ -5095,7 +5427,11 @@ function updateMagic(dt) {
     if (!t || f.life <= 0) { f.done = true; continue; }
     const tx = t.x, ty = cy(t), dx = tx - f.x, dy = ty - f.y, dist = Math.hypot(dx, dy), step = 900 * dt;
     f.ang = Math.atan2(dy, dx);
-    if (dist <= step + 10) { f.done = true; damage(t, f.dmg, f.kind || 'owl'); }
+    if (dist <= step + 10) {
+      f.done = true;
+      if (f.boom) explode(tx, ty, 90, f.dmg, false, 'turret', '#ff8fc8');
+      else damage(t, f.dmg, f.kind || 'owl');
+    }
     else { f.x += dx / dist * step; f.y += dy / dist * step; }
   }
   G.feathers = G.feathers.filter(f => !f.done);
@@ -5205,7 +5541,7 @@ function drawFx() {
         ctx.beginPath(); ctx.moveTo(f.x - 6, f.y - 4); ctx.lineTo(f.x - 2, f.y - h + 10); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
         break;
       }
-      case 'shard': { const p = 1 - a; drawSpellIcon('ice', f.x0 + (f.x1 - f.x0) * p, f.y0 + (f.y1 - f.y0) * p, 0.6); break; }
+      case 'shard': { const p = 1 - a; drawSpellIcon('ice', f.x0 + (f.x1 - f.x0) * p, f.y0 + (f.y1 - f.y0) * p, 0.6, true); break; }
       case 'bolt': {
         const pts = jagged(f.pts), w = f.w || 1;
         ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.globalAlpha = a;
@@ -5243,7 +5579,7 @@ function drawFx() {
         ctx.globalAlpha = Math.min(1, a * 2);
         ctx.save(); ctx.translate(640, 120); ctx.rotate(Math.sin((1 - a) * 18) * 0.35 * a);
         drawGlow(0, 40, 120, '#ffe46b', 0.7 * a);
-        drawSpellIcon('bell', 0, 50, 3.2);
+        drawSpellIcon('bell', 0, 50, 3.2, true);
         ctx.restore();
         break;
       }
@@ -5279,14 +5615,18 @@ function drawMagicLayer() {
   for (const z of G.zones) {
     const a = Math.min(1, z.t / 0.4);
     ctx.globalAlpha = a;
-    if (z.kind === 'flame') {
-      drawGlow(z.x, 600, 110, '#ff7a3d', 0.5);
+    if (z.kind === 'flame' && z.small) {
+      // 大火球留下的火焰地面
+      drawGlow(z.x, 606, 70, '#ff7a3d', 0.45);
+      for (let i = 0; i < 4; i++) { const s = 0.55 + Math.sin(T * 14 + i * 2.1) * 0.12; flame(z.x - 45 + i * 30, 604 - 8 * s, s); }
+    } else if (z.kind === 'flame') {
+      drawGlow(z.x, 600, 110, z.evo ? '#ff3d6a' : '#ff7a3d', z.evo ? 0.7 : 0.5);
       for (let i = 0; i < 6; i++) {
-        const fx = z.x - 62 + i * 25, s = 0.9 + Math.sin(T * 12 + i * 1.7) * 0.18;
-        flame(fx, 596 - 12 * s, s);
+        const fx = z.x - 62 + i * 25, s = (0.9 + Math.sin(T * 12 + i * 1.7) * 0.18) * (z.evo ? 1.3 : 1);
+        if (z.evo) flame(fx, 596 - 12 * s, s, '#e8484f', '#ff9a3d'); else flame(fx, 596 - 12 * s, s);
       }
     } else if (z.kind === 'beam') {
-      const cols = ['#ff6a6a', '#ffb03d', '#ffe36b', '#7be38a', '#62a8ff', '#c9a0ff'], bh = z.half * 2 / cols.length;
+      const cols = z.evo ? ['#7af0c8', '#62cfff', '#a98bff', '#ff8fd0', '#7af0c8', '#62cfff'] : ['#ff6a6a', '#ffb03d', '#ffe36b', '#7be38a', '#62a8ff', '#c9a0ff'], bh = z.half * 2 / cols.length;
       const x0 = WALL_X - 40;
       ctx.globalAlpha = a * 0.8;
       cols.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x0, z.y - z.half + i * bh + Math.sin(T * 30 + i) * 2, W - x0, bh + 1); });
@@ -5295,23 +5635,25 @@ function drawMagicLayer() {
       drawGlow(x0, z.y, 70, '#ffffff', a);
     } else if (z.kind === 'tornado') {
       for (let i = 0; i < 7; i++) {
-        ell(z.x + Math.sin(T * 10 + i) * 6, 604 - i * 26, 16 + i * 9, 7);
-        fillStroke('rgba(170,240,215,.55)', 2, '#5ac8a0');
+        ell(z.x + Math.sin(T * 10 + i) * 6, 604 - i * 26, (16 + i * 9) * (z.evo ? 1.15 : 1), 7);
+        fillStroke(z.evo ? 'rgba(150,230,255,.6)' : 'rgba(170,240,215,.55)', 2, z.evo ? '#3d9fd0' : '#5ac8a0');
       }
-    } else if (z.kind === 'gravity') {
-      drawGlow(z.x, z.y, 120, '#c9a0ff', 0.45 * a);
+    } else if (z.kind === 'gravity' || z.kind === 'siphon') {
+      // 星之引力（黑洞更大更暗）、海皇之怒的漩渦（藍色）、魔力黑洞（水藍色）
+      const blue = z.whirl || z.kind === 'siphon', big = z.bh ? 1.35 : 1;
+      drawGlow(z.x, z.y, 120 * big, z.kind === 'siphon' ? '#7ad7ff' : z.whirl ? '#4fb8ff' : '#c9a0ff', 0.45 * a);
       ctx.globalAlpha = a;
-      ctx.strokeStyle = '#8a5ae0'; ctx.lineWidth = 4;
+      ctx.strokeStyle = z.kind === 'siphon' ? '#2aa8d8' : z.whirl ? '#2a78b8' : z.bh ? '#5a2a9a' : '#8a5ae0'; ctx.lineWidth = z.bh ? 6 : 4;
       for (let arm = 0; arm < 3; arm++) {
         ctx.beginPath();
-        for (let k = 0; k < 24; k++) { const an = -T * 4 + arm * 2.09 + k * 0.25, rr = 8 + k * 4; ctx.lineTo(z.x + Math.cos(an) * rr, z.y + Math.sin(an) * rr * 0.6); }
+        for (let k = 0; k < 24; k++) { const an = -T * (blue ? 6 : 4) + arm * 2.09 + k * 0.25, rr = (8 + k * 4) * big; ctx.lineTo(z.x + Math.cos(an) * rr, z.y + Math.sin(an) * rr * 0.6); }
         ctx.stroke();
       }
-      circ(z.x, z.y, 10); fillStroke('#1e1438', 3, '#c9a0ff');
+      circ(z.x, z.y, z.bh ? 18 : 10); fillStroke(blue ? '#0e3a5a' : '#1e1438', 3, blue ? '#9fe6ff' : '#c9a0ff');
     } else if (z.kind === 'holy') {
-      ctx.fillStyle = 'rgba(255,247,200,.45)'; rrect(z.x - 52, -10, 104, 626, 30); ctx.fill();
+      ctx.fillStyle = z.evo ? 'rgba(255,228,120,.5)' : 'rgba(255,247,200,.45)'; rrect(z.x - 52, -10, 104, 626, 30); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.75)'; rrect(z.x - 18, -10, 36, 626, 18); ctx.fill();
-      drawGlow(z.x, 610, 90, '#fff3a8', 0.8 * a);
+      drawGlow(z.x, 610, 90, z.evo ? '#ffd84d' : '#fff3a8', 0.8 * a);
     } else if (z.kind === 'vine') {
       const grow = Math.min(1, (z.max - z.t) / 0.25);
       ctx.fillStyle = 'rgba(60,140,70,.35)'; ell(z.x, 608, 140, 14); ctx.fill();
@@ -5319,11 +5661,22 @@ function drawMagicLayer() {
       for (let i = 0; i < 9; i++) {
         const vx = z.x - 120 + i * 30, hh = (40 + (i * 37) % 30) * grow, sw = Math.sin(T * 3 + i) * 8;
         ctx.beginPath(); ctx.moveTo(vx, 610); ctx.quadraticCurveTo(vx + sw + 14, 610 - hh * 0.6, vx + sw, 610 - hh);
-        ctx.lineWidth = 9; ctx.strokeStyle = OUT; ctx.stroke(); ctx.lineWidth = 5; ctx.strokeStyle = '#5ac85a'; ctx.stroke();
-        ell(vx + sw + 5, 610 - hh, 8, 4); fillStroke('#7be35a', 2);
+        ctx.lineWidth = 9; ctx.strokeStyle = OUT; ctx.stroke(); ctx.lineWidth = 5; ctx.strokeStyle = z.evo ? '#3a9a4a' : '#5ac85a'; ctx.stroke();
+        if (z.evo) { ctx.fillStyle = '#b77ae0'; circ(vx + sw, 610 - hh, 6); ctx.fill(); }
+        else { ell(vx + sw + 5, 610 - hh, 8, 4); fillStroke('#7be35a', 2); }
       }
+    } else if (z.kind === 'shroom') {
+      // 毒菇王國的大毒菇
+      const grow = Math.min(1, (z.max - z.t) / 0.3), puff = 1 + Math.max(0, 0.15 - Math.abs(z.tick - 2) * 0.3);
+      ctx.save(); ctx.translate(z.x, 612); ctx.scale(grow * puff, grow);
+      drawGlow(0, -50, 90, '#b77ae0', 0.4);
+      rrect(-16, -58, 32, 58, 12); fillStroke('#fff3e8', 4);
+      ctx.beginPath(); ctx.moveTo(-62, -50); ctx.quadraticCurveTo(-58, -118, 0, -120); ctx.quadraticCurveTo(58, -118, 62, -50); ctx.closePath(); fillStroke('#b77ae0', 4);
+      for (const [dx, dy, rr] of [[-30, -78, 9], [6, -98, 11], [32, -70, 8]]) { circ(dx, dy, rr); ctx.fillStyle = '#f0e0ff'; ctx.fill(); }
+      ctx.restore();
     } else {
       const bx = z.x + Math.sin(T * 1.5) * 10;
+      if (z.follow) { drawGlow(bx, 100, 120, '#fff36b', 0.25); miniCloud(bx, 104, 3.1, '#4a4466'); }
       miniCloud(bx, 100, 2.6, '#5e5878');
       miniCloud(bx + 4, 94, 2.2, '#77719a');
     }
@@ -5333,13 +5686,16 @@ function drawMagicLayer() {
   if (G.wall) {
     const w = G.wall, r = Math.max(0, w.hp / w.max);
     ctx.globalAlpha = Math.min(1, w.t / 0.4);
-    drawGingerbread(w.x, 612, 1, w.swing, r);
-    rrect(w.x - 34, 436, 68, 8, 4); ctx.fillStyle = OUT; ctx.fill();
-    rrect(w.x - 32, 438, 64 * r, 4, 2); ctx.fillStyle = '#ffb03d'; ctx.fill();
+    const gs = w.evo ? 1.18 : 1, top = 612 - 176 * gs;
+    drawGingerbread(w.x, 612, gs, w.swing, r);
+    // 薑餅巨王戴著金色皇冠
+    if (w.evo) { ctx.beginPath(); ctx.moveTo(w.x - 20, top + 30); ctx.lineTo(w.x - 22, top + 8); ctx.lineTo(w.x - 9, top + 20); ctx.lineTo(w.x, top + 2); ctx.lineTo(w.x + 9, top + 20); ctx.lineTo(w.x + 22, top + 8); ctx.lineTo(w.x + 20, top + 30); ctx.closePath(); fillStroke('#ffd84d', 3); }
+    rrect(w.x - 34, top - 4, 68, 8, 4); ctx.fillStyle = OUT; ctx.fill();
+    rrect(w.x - 32, top - 2, 64 * r, 4, 2); ctx.fillStyle = '#ffb03d'; ctx.fill();
     ctx.globalAlpha = 1;
   }
   // 星光砲台
-  for (const t of G.turrets) { ctx.globalAlpha = Math.min(1, t.t / 0.3); drawTurret(t.x, 612, 1, t.t / t.max); ctx.globalAlpha = 1; }
+  for (const t of G.turrets) { ctx.globalAlpha = Math.min(1, t.t / 0.3); if (t.evo) drawGlow(t.x, 560, 50, '#ffd84d', 0.5); drawTurret(t.x, 612, t.evo ? 1.15 : 1, t.t / t.max); if (t.evo) drawStar(t.x, 612 - 112, 8, '#ffd84d', OUT, 2); ctx.globalAlpha = 1; }
   // 鏡之結界
   if (G.mirrorT > 0) {
     ctx.globalAlpha = Math.min(1, G.mirrorT / 0.4) * (0.75 + Math.sin(T * 6) * 0.1);
@@ -5351,7 +5707,8 @@ function drawMagicLayer() {
   }
   // 潮汐巨浪
   for (const w of G.waves) {
-    ctx.save(); ctx.translate(w.x, 612);
+    if (w.x < -200) continue;
+    ctx.save(); ctx.translate(w.x, 612); if (w.big) ctx.scale(1.2, 1.9);
     ctx.beginPath(); ctx.moveTo(-160, 0); ctx.quadraticCurveTo(-90, -40, -20, -110); ctx.quadraticCurveTo(20, -150, 50, -110); ctx.quadraticCurveTo(26, -112, 20, -84); ctx.quadraticCurveTo(40, -40, 60, 0); ctx.closePath();
     fillStroke('rgba(79,184,255,.85)', 4, '#2a78b8');
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-30, -104); ctx.quadraticCurveTo(14, -146, 48, -112); ctx.stroke();
@@ -5360,13 +5717,14 @@ function drawMagicLayer() {
   }
   // 召喚鯨魚
   for (const w of G.whales) {
+    if (w.t < 0) continue;
     const p = w.t / w.dur;
     if (p < 1) {
       ctx.globalAlpha = 0.5 + 0.4 * p; ctx.fillStyle = '#2a78b8'; ell(w.x, 612, w.R * 0.9 * Math.min(1, p * 2), 12); ctx.fill(); ctx.globalAlpha = 1;
     } else {
       const k = (w.t - w.dur) / 0.9, y = 612 - Math.sin(Math.min(1, k) * Math.PI) * 260 + 40;
       ctx.save(); ctx.translate(w.x, y); ctx.rotate(-0.5 + k * 1.0); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      drawWhale(0, 0, 0.9, T);
+      drawWhale(0, 0, w.king ? 1.15 : 0.9, T);
       ctx.restore();
     }
   }
@@ -5375,12 +5733,15 @@ function drawMagicLayer() {
     const c = G.clone;
     ctx.save(); ctx.globalAlpha = Math.min(1, c.t / 0.4, c.age / 0.3) * 0.92;
     drawGlow(CLONE_POS.x, CLONE_POS.y - 70, 70, '#7a3cff', 0.35);
+    // 雙重幻影：第二個影子浮在法師後上方
+    if (c.twin) drawWizard(CLONE_POS2.x, CLONE_POS2.y + Math.sin(T * 2) * 6, 0.7, T + 2, c.cast2 || 0, '#b05aff', SHADOW_PAL);
     drawWizard(CLONE_POS.x, CLONE_POS.y, 0.82, T + 1, c.cast, '#b05aff', SHADOW_PAL);
     ctx.restore();
   }
   // 召喚飛龍（面向右）
   if (G.ally) {
     const a = G.ally;
+    if (a.gold) drawGlow(a.x, a.y - 40, 170, '#ffd84d', 0.55);
     ctx.save(); ctx.translate(a.x, a.y); ctx.scale(-0.85, 0.85); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     drawDragon(a);
     ctx.restore();
@@ -5406,7 +5767,8 @@ function drawMagicLayer() {
     const a = G.angel;
     ctx.globalAlpha = Math.min(1, a.t / 0.4, a.age / 0.3);
     drawGlow(140, 470, 200, '#fff3a8', 0.18);
-    drawAngel(ANGEL.x, ANGEL.y + Math.sin(T * 2) * 8, 1.2, T);
+    if (a.evo) drawGlow(ANGEL.x, ANGEL.y, 110, '#ffd84d', 0.5);
+    drawAngel(ANGEL.x, ANGEL.y + Math.sin(T * 2) * 8, a.evo ? 1.4 : 1.2, T);
     ctx.globalAlpha = 1;
   }
   // 流星之河
@@ -5420,6 +5782,7 @@ function drawMagicLayer() {
   }
   // 彗星衝擊
   for (const c of G.comets) {
+    if (c.t < 0) continue;
     const p = Math.min(1, c.t / c.dur), x = c.x + 420 * (1 - p), y = c.y - 700 * (1 - p);
     ctx.save(); ctx.setLineDash([12, 8]); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(143,216,255,.9)';
     ell(c.x, c.y, c.R * (1.15 - 0.15 * p), c.R * (1.15 - 0.15 * p) * 0.7); ctx.stroke(); ctx.restore();
@@ -5430,7 +5793,7 @@ function drawMagicLayer() {
     drawStar(x, y, 15, '#62a8ff', OUT, 0);
   }
   // 鳳凰衝擊
-  if (G.phoenix) drawPhoenix(G.phoenix.x, 430, 1.4, G.phoenix.t);
+  if (G.phoenix) { if (G.phoenix.evo) drawGlow(G.phoenix.x, 430, 150, '#ffd84d', 0.5); drawPhoenix(G.phoenix.x, 430, G.phoenix.evo ? 1.6 : 1.4, G.phoenix.t); }
   // 星光飛彈
   for (const m of G.missiles) {
     if (m.delay > 0) continue;
@@ -5441,26 +5804,38 @@ function drawMagicLayer() {
     drawStar(m.x, m.y, 8, '#fff07a', OUT, 2);
   }
   // 召喚的小精靈
-  if (G.fairyT > 0) for (const f of G.fairies) drawFairy(f.x, f.y, 1.5, T + f.ph);
+  if (G.fairyT > 0) G.fairies.forEach((f, i) => {
+    // 精靈女王：比較大、有金色光芒和小皇冠
+    if (G.fairyQueen && i === 0) { drawGlow(f.x, f.y, 40, '#ffd84d', 0.7); drawFairy(f.x, f.y, 2.2, T + f.ph); drawStar(f.x, f.y - 26, 6, '#ffd84d', OUT, 1.5); }
+    else drawFairy(f.x, f.y, 1.5, T + f.ph);
+  });
   // 隕石
   for (const m of G.meteors) {
     if (m.delay > 0) continue;
-    const p = Math.min(1, m.t / 0.5), x = m.tx + 300 * (1 - p), y = -80 + 690 * p;
-    drawGlow(x, y, 40, '#ff9a3d', 0.7);
-    circ(x, y, 15); fillStroke('#8a5a5a', 3);
-    circ(x - 4, y - 3, 4); ctx.fillStyle = '#6a4040'; ctx.fill();
+    const p = Math.min(1, m.t / 0.5), x = m.tx + 300 * (1 - p), y = -80 + 690 * p, mr = m.big ? 3 : 1;
+    drawGlow(x, y, 40 * mr, '#ff9a3d', 0.7);
+    circ(x, y, 15 * mr); fillStroke('#8a5a5a', 3);
+    circ(x - 4 * mr, y - 3 * mr, 4 * mr); ctx.fillStyle = '#6a4040'; ctx.fill();
   }
   // 火球
   for (const p of G.projs) {
-    drawGlow(p.x, p.y, 28, '#ff8a3d', 0.8);
-    circ(p.x, p.y, 12); fillStroke('#ff8a3d', 3);
-    circ(p.x - 2, p.y - 2, 6); ctx.fillStyle = '#fff3a0'; ctx.fill();
+    if (p.fist) {
+      // 超合金魔像的火箭拳
+      drawGlow(p.x, p.y, 30, '#ffd27a', 0.8);
+      rrect(p.x - 16, p.y - 13, 32, 26, 10); fillStroke('#d9a066', 3);
+      ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); for (const dy of [-5, 2]) { ctx.moveTo(p.x + 2, p.y + dy); ctx.lineTo(p.x + 14, p.y + dy); } ctx.stroke();
+      continue;
+    }
+    const c = p.elem ? PRISM_COLOR[p.elem] : '#ff8a3d', k = p.big ? 1.6 : 1;
+    drawGlow(p.x, p.y, 28 * k, p.big && p.kind === 'dragon' ? '#ffd84d' : c, 0.8);
+    circ(p.x, p.y, 12 * k); fillStroke(c, 3);
+    circ(p.x - 2 * k, p.y - 2 * k, 6 * k); ctx.fillStyle = p.elem === 'poison' ? '#e8d0ff' : '#fff3a0'; ctx.fill();
   }
   // 羽毛
   for (const f of G.feathers) {
     if (f.kind === 'fairy') { drawGlow(f.x, f.y, 14, '#9ff0c8', 0.9); drawStar(f.x, f.y, 6, '#d9fff0', OUT, 1.5); continue; }
     if (f.kind === 'moen') { drawGlow(f.x, f.y, 18, '#c9a0ff', 0.9); drawStar(f.x, f.y, 9, '#efe4ff', '#7a4fe0', 2); continue; }
-    if (f.kind === 'turret') { drawGlow(f.x, f.y, 14, '#ff8fc8', 0.9); drawStar(f.x, f.y, 7, '#ffe0f2', OUT, 1.5); continue; }
+    if (f.kind === 'turret') { drawGlow(f.x, f.y, f.boom ? 26 : 14, f.boom ? '#ffd84d' : '#ff8fc8', 0.9); drawStar(f.x, f.y, f.boom ? 13 : 7, f.boom ? '#ffd84d' : '#ffe0f2', OUT, 1.5); continue; }
     if (f.kind === 'mirror') { drawGlow(f.x, f.y, 22, '#bfe8ff', 0.9); drawStar(f.x, f.y, 10, '#ffffff', '#4fa0d0', 2); continue; }
     if (f.kind === 'fire') { drawGlow(f.x, f.y, 20, '#ff9a3d', 0.9); ctx.save(); ctx.translate(f.x, f.y); ell(0, 0, 12, 5); fillStroke('#ffb03d', 2, '#e8484f'); ctx.restore(); continue; }
     if (f.kind === 'angel') { drawGlow(f.x, f.y, 20, '#fff3a8', 0.9); ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang || 0); ell(0, 0, 14, 5); fillStroke('#ffffff', 2, '#e0c060'); ctx.restore(); continue; }
@@ -5619,16 +5994,17 @@ function drawHUD() {
   }
   // 持續中的增益
   const pills = [];
-  if (G.surge > 0) pills.push([`魔力爆發 ${G.surge.toFixed(1)}`, '#7ad7ff']);
+  if (G.surge > 0) pills.push([`${G.surgeEvo ? '魔力狂潮' : '魔力爆發'} ${G.surge.toFixed(1)}`, '#7ad7ff']);
   if (G.moen) pills.push([`莫恩助陣 ${Math.max(0, G.moen.t).toFixed(1)}`, '#c9a0ff']);
-  if (G.clone) pills.push([`影子分身 ${Math.max(0, G.clone.t).toFixed(1)}`, '#c08aff']);
-  if (G.mirrorT > 0) pills.push([`鏡之結界 ${G.mirrorT.toFixed(1)}`, '#bfe8ff']);
-  if (G.bless) pills.push([`樹王祝福 ${Math.max(0, G.bless.t).toFixed(1)}`, '#7be38a']);
-  if (G.tents.length) pills.push([`巨妖觸手 ${Math.max(0, G.tents[0].t).toFixed(1)}`, '#ff8fd0']);
-  if (G.mecha) pills.push([`機械魔像 ${Math.max(0, G.mecha.t).toFixed(1)}`, '#d9a066']);
-  if (G.angel) pills.push([`守護天使 ${Math.max(0, G.angel.t).toFixed(1)}`, '#fff3a8']);
-  if (G.hourglass > 0) pills.push([`時之沙漏 ${G.hourglass.toFixed(1)}`, '#ffd6a5']);
-  if (G.gearT > 0) pills.push([`時之齒輪 ${G.gearT.toFixed(1)}`, '#e0c89a']);
+  if (G.clone) pills.push([`${G.clone.twin ? '雙重幻影' : '影子分身'} ${Math.max(0, G.clone.t).toFixed(1)}`, '#c08aff']);
+  if (G.mirrorT > 0) pills.push([`${G.mirrorEvo ? '萬華鏡結界' : '鏡之結界'} ${G.mirrorT.toFixed(1)}`, '#bfe8ff']);
+  if (G.bless) pills.push([`${G.bless.evo ? '世界樹恩典' : '樹王祝福'} ${Math.max(0, G.bless.t).toFixed(1)}`, '#7be38a']);
+  if (G.spring) pills.push([`生命之泉 ${Math.max(0, G.spring.t).toFixed(1)}`, '#7be38a']);
+  if (G.tents.length) pills.push([`${G.tents[0].grab ? '巨妖王觸手' : '巨妖觸手'} ${Math.max(0, G.tents[0].t).toFixed(1)}`, '#ff8fd0']);
+  if (G.mecha) pills.push([`${G.mecha.rocket ? '超合金魔像' : '機械魔像'} ${Math.max(0, G.mecha.t).toFixed(1)}`, '#d9a066']);
+  if (G.angel) pills.push([`${G.angel.evo ? '熾天使' : '守護天使'} ${Math.max(0, G.angel.t).toFixed(1)}`, '#fff3a8']);
+  if (G.hourglass > 0) pills.push([`${G.hourEvo ? '永恆沙漏' : '時之沙漏'} ${G.hourglass.toFixed(1)}`, '#ffd6a5']);
+  if (G.gearT > 0) pills.push([`${G.evo.gear ? '發條皇冠' : '時之齒輪'} ${G.gearT.toFixed(1)}`, '#e0c89a']);
   if (G.cdSlow > 0) pills.push([`冷卻變慢 ${G.cdSlow.toFixed(1)}`, '#ff8a8a']);
   pills.forEach(([s, c], i) => {
     rrect(160, 76 + i * 40, 170, 34, 17); fillStroke('rgba(58,42,74,.85)', 3, c);
@@ -5680,6 +6056,7 @@ function drawHUD() {
     txt(G.L.name, x, 350, 34, '#ffffff', 'center', 8);
     if (G.endless) { if (G.wave % 5 === 0) txt('BOSS 波！', x, 400, 28, '#ff8a9a', 'center', 6); }
     else if (G.hardMul > 1) txt('破關模式：敵人配合 Lv.' + G.scaleLv + ' 變強，每關都有 BOSS！金幣 ×1.5', x, 400, 24, '#ff8a9a', 'center', 6);
+    if ((G.endless || G.hardMul > 1) && G.evoN) txt(`帶了 ${G.evoN} 個進化魔法：敵人血量 +${Math.round(EVO_HARD.hp * 100 * G.evoN)}%、攻擊 +${Math.round(EVO_HARD.dmg * 100 * G.evoN)}%`, x, 440, 22, '#ffd84d', 'center', 6);
     ctx.globalAlpha = 1;
   }
   if (G.bossIntro > 0) {
@@ -5689,9 +6066,10 @@ function drawHUD() {
   }
 }
 function spellButton(s, cx, cyy, R, key) {
-  const sel = G.sel === s.id, ult = s.type === 'ult';
+  const sel = G.sel === s.id, ult = s.type === 'ult', ev = !!G.evo[s.id];
   if (sel) { circ(cx, cyy, R + 6); ctx.fillStyle = s.color; ctx.globalAlpha = 0.5 + Math.sin(T * 6) * 0.2; ctx.fill(); ctx.globalAlpha = 1; }
-  circ(cx, cyy, R); fillStroke(ult ? '#fff3c0' : sel ? '#fff6e8' : '#e9def5', ult ? 5 : 4, ult ? '#c98a00' : OUT);
+  circ(cx, cyy, R); fillStroke(ult ? '#fff3c0' : sel ? '#fff6e8' : '#e9def5', ult || ev ? 5 : 4, ult || ev ? '#c98a00' : OUT);
+  if (ev) { circ(cx, cyy, R + 3); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd84d'; ctx.stroke(); }
   drawSpellIcon(s.id, cx, cyy - 3, 0.95);
   const cd = s.cd ? G.cds[s.id] / s.cd : 0;
   if (cd > 0) { ctx.beginPath(); ctx.moveTo(cx, cyy); ctx.arc(cx, cyy, R - 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cd); ctx.closePath(); ctx.fillStyle = 'rgba(40,30,60,.55)'; ctx.fill(); }
@@ -5710,29 +6088,32 @@ function pressSpell(id) {
 
 function drawReticle() {
   if (!P.mouse || G.over || G.paused || P.x < 0 || inHud(P.x, P.y)) return;
-  const x = P.x, y = Math.min(P.y, GROUND + 30), id = G.sel, r = rankOf(id);
+  const x = P.x, y = Math.min(P.y, GROUND + 30), id = G.sel, r = rankOf(id), ev = !!G.evo[id];
   ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 3;
-  if (id === 'fire') { circ(x, y, 46 + 4 * (r - 1)); ctx.strokeStyle = 'rgba(255,140,60,.8)'; ctx.stroke(); }
-  else if (id === 'ice') { const gx = Math.max(WALL_X + 70, x); rrect(gx - 75, 586, 365, 50, 12); ctx.strokeStyle = 'rgba(80,190,255,.9)'; ctx.stroke(); }
+  if (id === 'fire') { circ(x, y, (46 + 4 * (r - 1)) * (ev ? 1.5 : 1)); ctx.strokeStyle = 'rgba(255,140,60,.8)'; ctx.stroke(); }
+  else if (id === 'ice') { const gx = Math.max(WALL_X + 70, x); rrect(gx - 75, 586, ev ? 635 : 365, 50, 12); ctx.strokeStyle = 'rgba(80,190,255,.9)'; ctx.stroke(); }
   else if (id === 'flamewall') { const gx = Math.max(WALL_X + 70, x); rrect(gx - 75, 586, 150, 50, 12); ctx.strokeStyle = 'rgba(255,100,60,.9)'; ctx.stroke(); }
   else if (id === 'meteor') { const gx = Math.max(WALL_X + 70, x); rrect(gx - 145, 586, 290, 50, 12); ctx.strokeStyle = 'rgba(255,150,60,.9)'; ctx.stroke(); }
-  else if (id === 'frostnova') { circ(x, y, 120); ctx.strokeStyle = 'rgba(120,220,255,.8)'; ctx.stroke(); }
+  else if (id === 'frostnova') { circ(x, y, ev ? 240 : 120); ctx.strokeStyle = 'rgba(120,220,255,.8)'; ctx.stroke(); }
   else if (id === 'storm') { rrect(x - 260, 120, 520, 500, 20); ctx.strokeStyle = 'rgba(180,170,255,.6)'; ctx.stroke(); }
   else if (id === 'missiles') { circ(x, y, 260); ctx.strokeStyle = 'rgba(255,240,122,.6)'; ctx.stroke(); }
-  else if (id === 'beam') { const by = y > 500 ? 560 : Math.max(240, y), hf = 46 + 4 * (r - 1); rrect(WALL_X, by - hf, W - WALL_X, hf * 2, 10); ctx.strokeStyle = 'rgba(255,140,200,.9)'; ctx.stroke(); }
+  else if (id === 'beam') { const hf = 46 + 4 * (r - 1); for (const by of ev ? [560, y > 500 ? 380 : Math.max(240, y)] : [y > 500 ? 560 : Math.max(240, y)]) { rrect(WALL_X, by - hf, W - WALL_X, hf * 2, 10); ctx.strokeStyle = 'rgba(255,140,200,.9)'; ctx.stroke(); } }
   else if (id === 'siphon') { circ(x, y, 130); ctx.strokeStyle = 'rgba(122,215,255,.8)'; ctx.stroke(); }
-  else if (id === 'comet') { const R = 170 + 10 * (r - 1); ell(Math.max(WALL_X + 40, x), Math.min(y, 590), R, R * 0.7); ctx.strokeStyle = 'rgba(143,216,255,.8)'; ctx.stroke(); }
+  else if (id === 'comet') {
+    const R = 170 + 10 * (r - 1), cx = Math.max(WALL_X + 40, x);
+    for (const c of ev ? [cx, cx + 210 > W - 40 ? cx - 210 : cx + 210] : [cx]) { ell(c, Math.min(y, 590), R, R * 0.7); ctx.strokeStyle = 'rgba(143,216,255,.8)'; ctx.stroke(); }
+  }
   else if (id === 'turret') { const gx = Math.min(Math.max(x, WALL_X + 70), 1060); rrect(gx - 26, 512, 52, 104, 12); ctx.strokeStyle = 'rgba(255,143,200,.9)'; ctx.stroke(); }
   else if (id === 'tornado') { const gx = Math.max(WALL_X + 80, x); rrect(gx - 55, 420, 110, 216, 20); ctx.strokeStyle = 'rgba(90,200,160,.9)'; ctx.stroke(); }
   else if (id === 'giant') { const gx = Math.min(Math.max(x, WALL_X + 140), W - 120); rrect(gx - 44, 452, 88 + 96, 164, 14); ctx.strokeStyle = 'rgba(217,160,102,.9)'; ctx.stroke(); }
-  else if (id === 'holy') { const gx = Math.max(WALL_X + 40, x); rrect(gx - 60, 0, 120, 636, 20); ctx.strokeStyle = 'rgba(255,220,120,.8)'; ctx.stroke(); }
+  else if (id === 'holy') { for (const off of ev ? [-130, 0, 130] : [0]) { const gx = Math.max(WALL_X + 40, x + off); rrect(gx - 60, 0, 120, 636, 20); ctx.strokeStyle = 'rgba(255,220,120,.8)'; ctx.stroke(); } }
   else if (id === 'gravity') { circ(x, Math.min(y, 560), 220); ctx.strokeStyle = 'rgba(180,140,255,.7)'; ctx.stroke(); }
   else if (id === 'vine') { const gx = Math.min(Math.max(WALL_X + 70, x), W - 60); rrect(gx - 130, 560, 260, 70, 14); ctx.strokeStyle = 'rgba(90,200,90,.9)'; ctx.stroke(); }
   else if (id === 'spore') { circ(x, y, 110); ctx.strokeStyle = 'rgba(183,122,224,.85)'; ctx.stroke(); }
-  else if (id === 'charm') { circ(x, y, 150); ctx.strokeStyle = 'rgba(255,143,200,.85)'; ctx.stroke(); }
+  else if (id === 'charm') { circ(x, y, ev ? 200 : 150); ctx.strokeStyle = 'rgba(255,143,200,.85)'; ctx.stroke(); }
   else if (id === 'bubble') { circ(x, y, 130); ctx.strokeStyle = 'rgba(127,211,255,.9)'; ctx.stroke(); }
-  else if (id === 'prism') { const R = 52 + 4 * (r - 1); for (const off of [-95, 0, 95]) { circ(Math.max(WALL_X + 40, Math.min(W - 20, x + off)), y, R); ctx.strokeStyle = 'rgba(255,159,208,.8)'; ctx.stroke(); } }
-  else if (id === 'dream') { circ(x, y, 130); ctx.strokeStyle = 'rgba(201,184,255,.9)'; ctx.stroke(); }
+  else if (id === 'prism') { const R = 52 + 4 * (r - 1); for (const off of ev ? [-190, -95, 0, 95, 190] : [-95, 0, 95]) { circ(Math.max(WALL_X + 40, Math.min(W - 20, x + off)), y, R); ctx.strokeStyle = 'rgba(255,159,208,.8)'; ctx.stroke(); } }
+  else if (id === 'dream') { circ(x, y, ev ? 195 : 130); ctx.strokeStyle = 'rgba(201,184,255,.9)'; ctx.stroke(); }
   else if (id === 'river') { const gx = Math.max(WALL_X + 40, x); rrect(gx - 290, 80, 580, 556, 20); ctx.strokeStyle = 'rgba(143,216,255,.75)'; ctx.stroke(); }
   else if (id === 'whale') { const R = 150 + 10 * (r - 1), wx = Math.max(WALL_X + 60, Math.min(x, W - 80)); rrect(wx - R, 200, R * 2, 430, 20); ctx.strokeStyle = 'rgba(98,168,255,.8)'; ctx.stroke(); }
   else {
@@ -5933,7 +6314,7 @@ function renderPlay() {
   if (G.hourglass > 0) { ctx.fillStyle = `rgba(255,200,140,${0.13 * Math.min(1, G.hourglass / 0.5)})`; ctx.fillRect(0, 0, W, H); }
   if (G.timeStop > 0) {
     ctx.fillStyle = 'rgba(120,90,200,.16)'; ctx.fillRect(0, 0, W, H);
-    drawSpellIcon('timestop', 640, 210, 1.6);
+    drawSpellIcon('timestop', 640, 210, 1.6, true);
     txt(G.timeStop.toFixed(1), 640, 256, 26, '#fff', 'center', 5);
   }
   for (const t of G.texts) {
@@ -6004,6 +6385,8 @@ function renderSelect() {
   button(710, 116, 170, 40, '成就', () => { goState('achv'); }, { size: 20, color: '#ffd84d' });
   const ac = achvClaimable();
   if (ac) { circ(872, 118, 15); fillStroke('#ff5a6a', 3); txt(String(ac), 872, 119, 15, '#fff'); }
+  // 有魔法可以進化：魔法書按鈕右上角亮紅點
+  if (evoReadyAny()) { circ(684, 58, 13); fillStroke('#ff5a6a', 3); txt('!', 684, 59, 16, '#fff'); }
   const totalStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
   drawStar(930, 74, 18, '#ffd84d', OUT, 3); txt(`${totalStars} / ${MAX_STAGE * 3}`, 956, 75, 24, OUT, 'left');
   drawCoin(930, 132, 14); txt(String(save.gold), 956, 133, 24, OUT, 'left');
@@ -6074,11 +6457,14 @@ function renderBook() {
   if (pages > 1) for (let p = 0; p < pages; p++) button(462 + p * 160, 48, 148, 46, `第 ${p + 1} 頁`, () => { bookPage = p; }, { size: 20, color: bookPage === p ? '#7a4fe0' : '#c9bfd3' });
   SPELLS.slice(bookPage * 30, bookPage * 30 + 30).forEach((s, i) => {
     const x = 72 + (i % 6) * 118, y = 104 + Math.floor(i / 6) * 96;
-    const un = learned(s.id), sel = bookSel === s.id, eq = save.loadout.includes(s.id);
-    rrect(x, y, 112, 90, 14); fillStroke(sel ? '#fff3c0' : un ? '#ffffff' : '#e6dff0', sel ? 5 : 3, sel ? '#c98a00' : OUT);
+    const un = learned(s.id), sel = bookSel === s.id, eq = save.loadout.includes(s.id), ev = isEvo(s.id);
+    rrect(x, y, 112, 90, 14); fillStroke(sel ? '#fff3c0' : ev ? '#fffbe8' : un ? '#ffffff' : '#e6dff0', sel || ev ? 5 : 3, sel ? '#c98a00' : ev ? '#e8b400' : OUT);
     circ(x + 28, y + 27, 20); fillStroke(un ? '#efe4ff' : '#d4cadd', 3);
     if (un) drawSpellIcon(s.id, x + 28, y + 27, 0.66); else drawLock(x + 28, y + 29, 0.75);
-    txt(s.name, x + 56, y + 60, 16, un ? OUT : '#9a8fae');
+    const nm = spName(s.id);
+    txt(nm, x + 56, y + 60, nm.length > 5 ? 14 : 16, !un ? '#9a8fae' : ev ? '#b07800' : OUT);
+    // 可以進化：右上角紅色驚嘆號
+    if (evoCheck(s.id).ok) { circ(x + 106, y + 6, 10); fillStroke('#ff5a6a', 2.5); txt('!', x + 106, y + 7, 14, '#fff'); }
     if (un) for (let k = 0; k < MAX_RANK; k++) drawStar(x + 30 + k * 13, y + 77, 5.5, k < rankOf(s.id) ? '#ffd84d' : '#e0d6e8', OUT, 1.5);
     else txt(`Lv${s.unlock} 學會`, x + 56, y + 77, 13, '#9a8fae');
     if (eq) { rrect(x + 54, y + 10, 50, 18, 9); ctx.fillStyle = '#7be35a'; ctx.fill(); txt('出戰', x + 79, y + 19, 12, '#fff'); }
@@ -6086,20 +6472,29 @@ function renderBook() {
     buttons.push({ x, y, w: 112, h: 90, fn: () => { bookSel = s.id; } });
   });
   // 詳細說明
-  const s = SPELL[bookSel], un = learned(s.id), rk = rankOf(s.id);
-  rrect(790, 112, 400, 460, 22); fillStroke('#ffffff', 3);
+  const s = SPELL[bookSel], un = learned(s.id), rk = rankOf(s.id), sev = isEvo(s.id), ec = evoCheck(s.id);
+  rrect(790, 112, 400, 460, 22); fillStroke(sev ? '#fffbe8' : '#ffffff', sev ? 5 : 3, sev ? '#e8b400' : OUT);
   circ(850, 172, 40); fillStroke('#efe4ff', 3);
   if (un) drawSpellIcon(s.id, 850, 172, 1.4); else drawLock(850, 174, 1.4);
-  txt(s.name, 906, 158, 30, OUT, 'left');
-  txt(s.type === 'ult' ? '終極魔法' : s.type === 'self' ? '立即施放' : '指定目標', 906, 194, 18, '#9a6af0', 'left');
+  txt(spName(s.id), 906, 158, 30, sev ? '#b07800' : OUT, 'left');
+  txt((s.type === 'ult' ? '終極魔法' : s.type === 'self' ? '立即施放' : '指定目標') + (sev ? '　★進化魔法' : ''), 906, 194, 18, sev ? '#c98a00' : '#9a6af0', 'left');
   txt(s.type === 'ult' ? '每關限用一次' : `魔力 ${s.cost}　冷卻 ${s.cd} 秒`, 812, 240, 20, '#7a6a8a', 'left');
-  let yy = wrapText(s.desc, 812, 276, 356, 28, 19, OUT);
-  yy = wrapText('升級效果：' + s.up, 812, yy + 6, 356, 28, 19, '#c98a00');
+  if (sev) {
+    // 進化過的魔法：原本的效果＋進化能力（字小一點才放得下）
+    const yy = wrapText(s.desc, 812, 276, 356, 24, 17, OUT);
+    wrapText('進化能力：' + EVO[s.id].desc, 812, yy + 6, 356, 24, 17, '#d0457a');
+  } else {
+    const yy = wrapText(s.desc, 812, 276, 356, 28, 19, OUT);
+    wrapText('升級效果：' + s.up, 812, yy + 6, 356, 28, 19, '#c98a00');
+  }
   if (un) {
     txt(`等級 ${rk} / ${MAX_RANK}`, 812, 452, 20, OUT, 'left');
     for (let k = 0; k < MAX_RANK; k++) drawStar(950 + k * 26, 452, 10, k < rk ? '#ffd84d' : '#e0d6e8', OUT, 2);
     const canUp = rk < MAX_RANK && sp.free > 0;
-    button(808, 494, 180, 58, rk >= MAX_RANK ? '已滿級' : '升級（1點）', () => { save.ranks[s.id] = rk + 1; writeSave(); SFX.buy(); }, { size: 21, color: '#ffb84d', disabled: !canUp });
+    if (rk >= MAX_RANK) button(808, 494, 180, 58, sev ? '已進化' : ec.ok ? '可以進化！' : '進化條件', () => { bookEvo = true; bookCombo = false; }, { size: 21, color: ec.ok ? '#ff5a6a' : '#e8b400' });
+    else button(808, 494, 180, 58, '升級（1點）', () => { save.ranks[s.id] = rk + 1; writeSave(); SFX.buy(); }, { size: 21, color: '#ffb84d', disabled: !canUp });
+    // 等級列右邊的「進化」小按鈕：隨時可以看進化目標和條件
+    button(1092, 434, 84, 36, '進化', () => { bookEvo = !bookEvo; bookCombo = false; }, { size: 17, color: ec.ok ? '#ff5a6a' : '#e8b400' });
     if (s.type !== 'ult') {
       const eq = save.loadout.includes(s.id);
       button(1000, 494, 172, 58, eq ? '卸下' : '裝備', () => {
@@ -6118,7 +6513,8 @@ function renderBook() {
     else { ctx.setLineDash([5, 5]); ctx.lineWidth = 3; ctx.strokeStyle = '#b9aec8'; ctx.stroke(); ctx.setLineDash([]); }
   }
   txt('出戰欄位在 Lv6、14、30、61、81 各加一格', 90, 666, 15, '#9a8fae', 'left');
-  button(1030, 600, 160, 50, bookCombo ? '關閉組合技' : '魔法組合技', () => { bookCombo = !bookCombo; }, { size: 20, color: '#ff8a3d' });
+  button(1030, 600, 160, 50, bookCombo ? '關閉組合技' : '魔法組合技', () => { bookCombo = !bookCombo; bookEvo = false; }, { size: 20, color: '#ff8a3d' });
+  if (bookEvo && !bookCombo) drawEvoPanel(s, ec);
   if (bookCombo) {
     rrect(790, 112, 400, 476, 22); fillStroke('#fff3c0', 4, '#c98a00');
     txt('魔法組合技', 990, 146, 28, '#c98a00');
@@ -6126,7 +6522,55 @@ function renderBook() {
     let yy = 182;
     for (const [nm, ds] of COMBOS) { txt('★ ' + nm, 812, yy, 19, '#e8484f', 'left'); yy = wrapText(ds, 812, yy + 24, 360, 21, 15, OUT) + 6; }
   }
+  // 進化成功的光芒
+  if (evoFx) {
+    evoFx.t -= 1 / 60;
+    const a = Math.max(0, Math.min(1, evoFx.t / 0.5)), k = 1 - evoFx.t / 2;
+    ctx.save(); ctx.globalAlpha = a;
+    drawGlow(990, 300, 260, '#ffd84d', 0.8);
+    for (let i = 0; i < 12; i++) { const an = i * Math.PI / 6 + T; drawStar(990 + Math.cos(an) * 170 * k, 300 + Math.sin(an) * 120 * k, 9, '#ffd84d', OUT, 2); }
+    txt('進化成功！', 990, 300, 44, '#ffd84d', 'center', 10);
+    txt(EVO[evoFx.id].name, 990, 356, 30, '#ffffff', 'center', 8);
+    ctx.restore();
+    if (evoFx.t <= 0) evoFx = null;
+  }
   drawToast();
+}
+// 魔法書：進化面板（目標、條件、進化按鈕）
+function drawEvoPanel(s, ec) {
+  const E = EVO[s.id], sev = isEvo(s.id), need = evoNeed(s.id), fee = evoFee(s.id), ms = masteryOf(s.id);
+  rrect(790, 112, 400, 476, 22); fillStroke('#fff8e0', 4, '#c98a00');
+  buttons.push({ x: 790, y: 112, w: 400, h: 476, fn: () => {} });   // 擋住下面的升級、裝備按鈕
+  txt('魔法進化', 812, 146, 28, '#c98a00', 'left');
+  button(1080, 124, 96, 40, '返回', () => { bookEvo = false; }, { size: 18, color: '#b9aec8' });
+  // 原本 → 進化後
+  circ(880, 218, 36); fillStroke('#efe4ff', 3); drawSpellIcon(s.id, 880, 218, 1.2, true);
+  circ(1100, 218, 36); fillStroke('#fff3c0', 4, '#c98a00'); drawSpellIcon(s.id, 1100, 218, 1.2, 'evo');
+  txt('➜', 990, 218, 36, '#e8b400');
+  txt(s.name, 880, 272, 18, OUT); txt(E.name, 1100, 272, 20, '#b07800');
+  let yy = wrapText(E.desc, 812, 306, 356, 24, 17, '#d0457a');
+  // 三個條件
+  const row = (y, ok, label, extra) => {
+    circ(822, y, 11); fillStroke(ok ? '#7be35a' : '#e0d6e8', 2.5); txt(ok ? '✓' : '', 822, y + 1, 14, '#fff');
+    txt(label, 842, y, 18, ok ? OUT : '#7a6a8a', 'left');
+    if (extra) extra(y);
+  };
+  yy = Math.max(yy + 4, 384);
+  row(yy, ec.lv, `魔法滿級（${learned(s.id) ? rankOf(s.id) : 0} / ${MAX_RANK}）`);
+  row(yy + 34, ec.ms, `熟練度 ${ms} / ${need} 次`, y => {
+    rrect(1036, y - 7, 136, 14, 7); ctx.fillStyle = '#e6dff0'; ctx.fill();
+    if (ms > 0) { rrect(1036, y - 7, 136 * ms / need, 14, 7); ctx.fillStyle = ec.ms ? '#7be35a' : '#ffb84d'; ctx.fill(); }
+  });
+  row(yy + 68, ec.gd, `費用 ${fee.toLocaleString()} 金幣（有 ${save.gold.toLocaleString()}）`);
+  if (!sev && !ec.ms) txt('熟練度：自己施放一次算一次', 812, yy + 96, 14, '#9a8fae', 'left');
+  if (sev) button(808, 512, 364, 58, '已進化', () => {}, { size: 24, disabled: true });
+  else button(808, 512, 364, 58, ec.ok ? `進化！（花 ${fee.toLocaleString()} 金幣）` : '條件還沒達成', () => {
+    if (!evolveSpell(s.id)) return;
+    SFX.levelup();
+    evoFx = { t: 2, id: s.id };
+    showToast(`${s.name} 進化成「${E.name}」！`);
+    bookEvo = false;
+  }, { size: 22, color: '#ff5a6a', disabled: !ec.ok });
 }
 
 function renderSaves() {
@@ -6257,7 +6701,7 @@ function renderAchv() {
 // 城堡工坊：補給品
 function drawItemIcon(id, x, y) {
   ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
-  if (id === 'shield') drawSpellIcon('barrier', 0, 0, 1.3);
+  if (id === 'shield') drawSpellIcon('barrier', 0, 0, 1.3, true);
   else if (id === 'potion') {
     rrect(-6, -26, 12, 10, 3); fillStroke('#c9a06a', 3);
     ctx.beginPath(); ctx.moveTo(-6, -16); ctx.lineTo(-6, -8); ctx.quadraticCurveTo(-22, 0, -18, 14); ctx.quadraticCurveTo(-14, 24, 0, 24); ctx.quadraticCurveTo(14, 24, 18, 14); ctx.quadraticCurveTo(22, 0, 6, -8); ctx.lineTo(6, -16); ctx.closePath();
@@ -6499,7 +6943,8 @@ initCloud();
 
 // 除錯／自動測試用
 window.__wtd = { startLevel, enterLevel, playStory, update, useSpell, spawn, go: s => { state = s; }, get story() { return story; }, Music, get G() { return G; }, get save() { return save; }, set save(v) { save = v; },
-  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, damage, gearBonus, get rest() { return rest; }, UPGRADES, STORY };
+  normalizeLoadout, spInfo, heroLv, upgradeCost, applySave, saveFileText, parseSaveFile, fileInput, get pendingImport() { return pendingImport; }, confirmImport, SPELLS, SPELL, ENEMY, LEVELS, LEVEL_HP, HARD_HP, HARD_EASE, BAL, damage, gearBonus, get rest() { return rest; }, UPGRADES, STORY,
+  EVO, EVO_HARD, evoNeed, evoFee, evoCheck, evolveSpell, isEvo, masteryOf, set bookSel(v) { bookSel = v; }, set bookEvo(v) { bookEvo = v; }, hitCastle };
 })();
 </script>
 </body>
