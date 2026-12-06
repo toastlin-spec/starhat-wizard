@@ -920,6 +920,7 @@ const STORY = {
 //  存檔
 // ============================================================
 const SAVE_KEY = 'starhat_wizard_td_v1';
+const FAST = 1.5;   // 加速最高 1.5 倍
 const defSave = () => ({
   cleared: 0, stars: {}, gold: 0, muted: false, musicOff: false,
   upgrades: { wall: 0, crystal: 0, spring: 0, owl: 0, thorns: 0, staff: 0 },
@@ -952,6 +953,7 @@ function applySave(s) {
     for (const [k, v] of Object.entries(sp2.own || {})) if (PET[k]) own[k] = { lv: Math.max(1, Math.min(PET_MAX, v.lv | 0 || 1)), xp: v.xp | 0 };
     const eggs = Array.isArray(sp2.eggs) ? sp2.eggs.filter(e => e && EGG_ODDS[e.type]).slice(0, EGG_MAX).map(e => ({ type: e.type, wins: Math.min(EGG_HATCH, e.wins | 0) })) : [{ type: 'egg', wins: 0 }];
     save.pets = { own, eggs, sel: own[sp2.sel] ? sp2.sel : '' }; }
+  save.speed = save.speed > 1 ? FAST : 1;   // 舊存檔設成 2 倍速的，改成 1.5 倍
   save.quiz = { n: (s.quiz && s.quiz.n) || 0, ok: (s.quiz && s.quiz.ok) || 0, wrong: Object.assign({}, s.quiz && s.quiz.wrong) };
   for (const k of Object.keys(save.mastery)) if (!SPELL[k]) delete save.mastery[k];
   for (const k of Object.keys(save.evolved)) if (!SPELL[k] || !EVO[k]) delete save.evolved[k];
@@ -3913,7 +3915,7 @@ function startLevel(n, endless, xk, rush) {
   P.down = false;
   goState('play');
 }
-function toggleSpeed() { save.speed = save.speed === 2 ? 1 : 2; writeSave(); }
+function toggleSpeed() { save.speed = save.speed > 1 ? 1 : FAST; writeSave(); }
 function restartLevel() { if (G && G.endless) startLevel(0, true); else if (G && G.rush) startRush(); else if (G && G.xmas) startXmas(G.xmas); else startLevel(G.stage); }
 // BOSS 在破關模式、無盡模式中依主角等級和它原本所在關卡的落差變強
 const bossGap = d => G.scaleLv ? Math.pow(powerAt(G.scaleLv) / powerAt(Math.min(G.scaleLv, d.boss * 10)), 0.8) * (d.boss >= 9 && !G.endless ? 0.85 : 1) : 1;
@@ -6769,7 +6771,7 @@ function drawHUD() {
   iconButton(1236, 41, 28, (x, y) => { ctx.fillStyle = OUT; rrect(x - 10, y - 11, 7, 22, 2); ctx.fill(); rrect(x + 3, y - 11, 7, 22, 2); ctx.fill(); },
     () => { if (!G.over) G.paused = !G.paused; });
   // 2 倍速
-  iconButton(1236, 100, 24, (x, y) => txt(save.speed === 2 ? '×2' : '×1', x, y + 1, 18, save.speed === 2 ? '#e8484f' : OUT), toggleSpeed);
+  iconButton(1236, 100, 24, (x, y) => txt(save.speed > 1 ? '×1.5' : '×1', x, y + 1, save.speed > 1 ? 15 : 18, save.speed > 1 ? '#e8484f' : OUT), toggleSpeed);
   // BOSS 血條
   if (G.boss && !G.boss.dead) {
     const b = G.boss, br = Math.max(0, b.hp / b.max);
@@ -8051,7 +8053,10 @@ function frame(now) {
   if (state === 'story' && !story) goState('select');
   if (state === 'play' && G && !G.paused && !G.over && !resting() && !restDone) tickPlayTime(dt);
   if (resting() || restDone) { if (G && state === 'play') G.paused = true; P.down = false; }
-  if (state === 'play') { update(dt); if (save.speed === 2 && G && !G.paused && !G.over) update(dt); }
+  if (state === 'play') {
+    if (save.speed > 1 && G && !G.paused && !G.over) { update(dt * FAST / 2); if (G && !G.paused && !G.over) update(dt * FAST / 2); }
+    else update(dt);
+  }
   else if (toast) { toast.t -= dt; if (toast.t <= 0) toast = null; }
   if (state === 'story') story.shown += dt * 30;
   setMusic(resting() || restDone ? null : state === 'story' ? story.sc.music
