@@ -4,6 +4,8 @@ Q 版魔法師守城塔防遊戲。見習法師「維維小法師」和貓頭鷹
 
 **▶ 線上直接玩：<https://toastlin-spec.github.io/starhat-wizard/>**
 
+**⚔ 姊妹作《星帽小法師：午夜前的反攻》**：換維維去進攻壞人的大本營（攻塔玩法，第九章「發條鐘塔」、第十章「夢之彼岸」）。線上玩：<https://toastlin-spec.github.io/starhat-wizard/offense/>，說明見 [`offense/README.md`](offense/README.md)。
+
 整個遊戲就是一個 HTML 檔，不需要安裝，也不需要網路，用瀏覽器打開就能玩。電腦和手機（橫放）都可以玩。
 
 ## 怎麼玩
