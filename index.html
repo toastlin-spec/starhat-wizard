@@ -7736,15 +7736,23 @@ function renderSaves() {
   drawToast();
 }
 
+// 祕技：在城堡工坊點左上角的金幣數字＝每點一次 +1000 金幣，不限次數（畫面上不顯示）
+const SHOP_TAP_GOLD = 1000;
+let shopGoldFx = [];   // 點了以後往上飄的「+1000」
+function shopGoldTap() {
+  save.gold += SHOP_TAP_GOLD; writeSave(); SFX.coin();
+  shopGoldFx.push({ t0: T, x: 360 + Math.random() * 60 });
+}
 function renderShop() {
   drawBg(0); panel();
   txt('城堡工坊', 90, 72, 40, '#ff8a3d', 'left');
   rrect(290, 52, 200, 42, 21); fillStroke('#fff3c0', 3);
   drawCoin(316, 73, 13); txt(String(save.gold), 338, 74, 22, OUT, 'left');
+  buttons.push({ x: 290, y: 52, w: 200, h: 42, fn: shopGoldTap });
   button(1010, 46, 180, 50, '返回', () => { goState('select'); }, { size: 24, color: '#ff8fb8' });
   ['強化', '補給品', '造型'].forEach((nm, i) => button(520 + i * 158, 46, 146, 50, nm, () => { shopTab = i; }, { size: 22, color: shopTab === i ? '#7a4fe0' : '#c9bfd3' }));
-  if (shopTab === 1) { renderItems(); drawToast(); return; }
-  if (shopTab === 2) { renderSkins(); drawToast(); return; }
+  if (shopTab === 1) { renderItems(); drawShopGoldFx(); drawToast(); return; }
+  if (shopTab === 2) { renderSkins(); drawShopGoldFx(); drawToast(); return; }
   UPGRADES.forEach((u, i) => {
     const y = 108 + i * 92, lv = save.upgrades[u.id] || 0, locked = u.after && save.cleared < u.after;
     rrect(80, y, 1120, 84, 20); fillStroke(locked ? '#efe9f4' : '#ffffff', 3);
@@ -7767,7 +7775,15 @@ function renderShop() {
       }, { size: 22, color: '#7be35a', disabled: !ok });
     } else button(1000, y + 14, 180, 56, '已滿級', () => {}, { size: 22, disabled: true });
   });
+  drawShopGoldFx();
   drawToast();
+}
+function drawShopGoldFx() {
+  shopGoldFx = shopGoldFx.filter(f => T - f.t0 < 0.9);
+  for (const f of shopGoldFx) {
+    const k = (T - f.t0) / 0.9;
+    ctx.globalAlpha = 1 - k; txt('+' + SHOP_TAP_GOLD, f.x, 100 + 26 - k * 46, 24, '#ffb000'); ctx.globalAlpha = 1;
+  }
 }
 
 // ============================================================
