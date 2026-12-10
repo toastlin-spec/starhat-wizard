@@ -6802,22 +6802,22 @@ function drawHUD() {
     rrect(160, 76 + i * 40, 170, 34, 17); fillStroke('rgba(58,42,74,.85)', 3, c);
     txt(s, 245, 93 + i * 40, 17, c);
   });
-  // 作者的祕密：點塔頂旗子＝免費大地震、點塔樓小窗＝免費魔力爆發、點城堡大門＝我方莫恩助陣 10 秒、點右上角金幣＝花 100 金幣放星辰隕落、點血條前的愛心＝鳳凰衝擊，不限次數（畫面上不顯示）
-  // 家長設定可以把秘技全部關掉
+  // 作者的祕密（都要連點 3 下）：點塔頂旗子＝免費大地震、點塔樓小窗＝免費魔力爆發、點城堡大門＝我方莫恩助陣 10 秒、點右上角金幣＝花 100 金幣放星辰隕落、點血條前的愛心＝鳳凰衝擊，不限次數（畫面上不顯示）
+  // 家長設定可以把秘技全部關掉；每個秘技都要連點 3 下才有作用
   if (cheatsOn()) {
     for (const [id, x, y, w, h] of [['quake', 80, 60, 40, 34], ['surge', 62, 282, 36, 52]]) {
-      buttons.push({ x, y, w, h, fn: () => {
+      buttons.push({ x, y, w, h, fn: tripleTap(id, () => {
         if (G.over || G.paused) return;
         if (useSpell(id, null, null, true, true)) burst(x + w / 2, y + h / 2, 10, ['#ffd84d', '#ffffff'], 140, 0, 5, 0.5);
-      } });
+      }) });
     }
-    buttons.push({ x: 160, y: 484, w: 80, h: 118, fn: () => { if (!G.over && !G.paused) summonMoen(); } });
-    buttons.push({ x: 1066, y: 18, w: 128, h: 46, fn: coinStarfall });
-    // 祕技：點城堡血條前的愛心＝免費鳳凰衝擊（不耗魔力、不進冷卻、還沒學會也能用）
-    buttons.push({ x: 20, y: 16, w: 52, h: 52, fn: () => {
+    buttons.push({ x: 160, y: 484, w: 80, h: 118, fn: tripleTap('moen', () => { if (!G.over && !G.paused) summonMoen(); }) });
+    buttons.push({ x: 1066, y: 18, w: 128, h: 46, fn: tripleTap('coin', coinStarfall) });
+    // 祕技：連點城堡血條前的愛心＝免費鳳凰衝擊（不耗魔力、不進冷卻、還沒學會也能用）
+    buttons.push({ x: 20, y: 16, w: 52, h: 52, fn: tripleTap('heart', () => {
       if (G.over || G.paused) return;
       if (useSpell('phoenix', null, null, true, true)) { burst(46, 42, 14, ['#ff6b8a', '#ffb03d', '#ffffff'], 180, 0, 6, 0.5); addText('鳳凰降臨！', 640, 220, '#ffb03d', 34); }
-    } });
+    }) });
   }
   // 天氣
   if (G.weather) {
@@ -7739,7 +7739,7 @@ function renderSaves() {
   drawToast();
 }
 
-// 祕技：在城堡工坊點左上角的金幣數字＝每點一次 +1000 金幣，不限次數（畫面上不顯示）
+// 祕技：在城堡工坊連點 3 下左上角的金幣數字＝+1000 金幣，不限次數（畫面上不顯示）
 const SHOP_TAP_GOLD = 1000;
 let shopGoldFx = [];   // 點了以後往上飄的「+1000」
 function shopGoldTap() {
@@ -7751,7 +7751,7 @@ function renderShop() {
   txt('城堡工坊', 90, 72, 40, '#ff8a3d', 'left');
   rrect(290, 52, 200, 42, 21); fillStroke('#fff3c0', 3);
   drawCoin(316, 73, 13); txt(String(save.gold), 338, 74, 22, OUT, 'left');
-  if (cheatsOn()) buttons.push({ x: 290, y: 52, w: 200, h: 42, fn: shopGoldTap });
+  if (cheatsOn()) buttons.push({ x: 290, y: 52, w: 200, h: 42, fn: tripleTap('shopGold', shopGoldTap) });
   button(1010, 46, 180, 50, '返回', () => { goState('select'); }, { size: 24, color: '#ff8fb8' });
   ['強化', '補給品', '造型'].forEach((nm, i) => button(520 + i * 158, 46, 146, 50, nm, () => { shopTab = i; }, { size: 22, color: shopTab === i ? '#7a4fe0' : '#c9bfd3' }));
   if (shopTab === 1) { renderItems(); drawShopGoldFx(); drawToast(); return; }
@@ -7973,6 +7973,16 @@ rest.acc = rest.acc || 0; rest.until = rest.until || 0; rest.last = rest.last ||
 rest.cfg = Object.assign({ on: true, play: 10, rest: 5, pw: '98765', cheats: true }, rest.cfg);
 // 家長設定的「秘技」開關：關掉後，戰鬥和城堡工坊裡所有隱藏按鈕都沒有作用
 const cheatsOn = () => rest.cfg.cheats !== false;
+// 秘技要在同一個地方連點 3 下才有作用（每下間隔 0.6 秒內），避免孩子不小心點到；點完 3 下後重新計算
+const TAP_N = 3, TAP_GAP = 600;
+let tapRun = { id: '', n: 0, t: 0 };
+function tripleTap(id, fn) {
+  return () => {
+    const now = performance.now();
+    tapRun = tapRun.id === id && now - tapRun.t < TAP_GAP ? { id, n: tapRun.n + 1, t: now } : { id, n: 1, t: now };
+    if (tapRun.n >= TAP_N) { tapRun = { id: '', n: 0, t: 0 }; fn(); }
+  };
+}
 const REST = { get play() { return rest.cfg.play * 60; }, get rest() { return rest.cfg.rest * 60; } };
 const PLAY_OPTS = [5, 10, 15, 20, 30, 45, 60], REST_OPTS = [1, 3, 5, 10, 15, 20];
 // 跳出輸入框要家長密碼，對了才執行 ok
@@ -8055,7 +8065,7 @@ function renderParent() {
   button(780, r5 + 7, 240, 46, QUIZ_MODES[qc.mode], () => { const ks = Object.keys(QUIZ_MODES); setQ({ mode: ks[(ks.indexOf(qc.mode) + 1) % ks.length] }); }, { size: 20, color: '#62cfff' });
   // 秘技：戰鬥和城堡工坊裡的隱藏按鈕
   row(r6, '秘技');
-  txt('遊戲裡所有隱藏按鈕（關掉後點了沒有作用）', 330, r6 + 31, 17, '#9a8fae', 'left');
+  txt('所有隱藏按鈕（要連點 3 下才會觸發）', 330, r6 + 31, 17, '#9a8fae', 'left');
   button(820, r6 + 7, 200, 46, cheatsOn() ? '開啟中' : '已關閉', () => { c.cheats = !cheatsOn(); saveRest(); showToast(c.cheats ? '秘技已開啟' : '秘技已關閉'); }, { size: 22, color: cheatsOn() ? '#7be35a' : '#b9aec8' });
   const st = save.quiz, worst = Object.entries(st.wrong).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([w]) => w + ' ' + (VOCAB.find(v => v[0] === w) || ['', ''])[1]);
   txt(`答題紀錄：共 ${st.n} 題，答對 ${st.ok} 題${st.n ? `（${Math.round(st.ok / st.n * 100)}%）` : ''}`, 250, 532, 19, '#7a4fe0', 'left');
